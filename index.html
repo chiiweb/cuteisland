@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chiikawa Island</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="menu">
+      <div class="panel">
+        <h1>Chiikawa Island</h1>
+        <p class="fan">Fan project. Characters are original shapes, not official art.</p>
+
+        <h2>Choose a quality</h2>
+        <div class="row" data-group="quality">
+          <button class="opt" data-value="high">High</button>
+          <button class="opt" data-value="medium">Medium</button>
+          <button class="opt" data-value="low">Low</button>
+        </div>
+
+        <h2>Choose a mode</h2>
+        <div class="row" data-group="mode">
+          <button class="opt" data-value="explore">Explore the island</button>
+          <button class="opt" data-value="stars">Star hunt</button>
+        </div>
+
+        <h2>Choose your character</h2>
+        <div class="row" data-group="character">
+          <button class="opt" data-value="mochi"></button>
+          <button class="opt" data-value="calico"></button>
+          <button class="opt" data-value="bunny"></button>
+        </div>
+
+        <button id="start" class="start">Start</button>
+        <p class="keys">Move WASD / arrows · Jump Space · Drag to orbit · Scroll to zoom · Esc for menu</p>
+      </div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <span id="status"></span>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
