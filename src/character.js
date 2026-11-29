@@ -49,11 +49,11 @@ function wrapCharacter(model, label) {
   const armRest = new Map();
   const legRest = new Map();
   model.traverse((node) => {
-    if (node.isBone && /(arm|shoulder|hand)/i.test(node.name)) {
+    if ((node.isBone || node.isMesh) && /(arm|shoulder|hand)/i.test(node.name)) {
       armBones.push(node);
       armRest.set(node, node.rotation.x);
     }
-    if (node.isBone && /(leg|thigh|foot)/i.test(node.name)) {
+    if ((node.isBone || node.isMesh) && /(leg|thigh|foot)/i.test(node.name)) {
       legBones.push(node);
       legRest.set(node, node.rotation.x);
     }
