@@ -81,7 +81,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   group.add(terrain);
 
   // ---------- Water (vertex-animated waves) ----------
-  const waterGeo = new THREE.PlaneGeometry(500, 500, 160, 160);
+  const waterGeo = new THREE.PlaneGeometry(900, 900, 180, 180);
   waterGeo.rotateX(-Math.PI / 2);
   const baseX = new Float32Array(waterGeo.attributes.position.count);
   const baseZ = new Float32Array(waterGeo.attributes.position.count);
@@ -215,7 +215,24 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.8, 8), chimneyMat);
     chimney.position.set(0.55, 2.4, -0.4);
     walls.castShadow = roof.castShadow = chimney.castShadow = true;
-    g.add(walls, roof, door, win, win2, box, chimney);
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.16, 0.72), toon(0xe7c79d));
+    porch.position.set(0, 0.16, 1.28);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.42), toon(0xc6a17c));
+    step.position.set(0, 0.08, 1.72);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), toon(0xffd36e));
+    knob.position.set(0.16, 0.48, 1.17);
+    const flowerBox = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.18), toon(0x9b6b56));
+    flowerBox.position.set(0.6, 0.73, 1.2);
+    const flowerHeads = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), petalMats[i]);
+      bloom.position.set(0.42 + i * 0.18, 0.9, 1.23);
+      flowerHeads.add(bloom);
+    }
+    const roofTrim = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.08, 6, 20, Math.PI), toon(0xffe3b5));
+    roofTrim.position.set(0, 1.46, 0.02);
+    roofTrim.rotation.z = Math.PI;
+    g.add(walls, roof, door, win, win2, box, chimney, porch, step, knob, flowerBox, flowerHeads, roofTrim);
     return g;
   };
 
@@ -232,6 +249,25 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     cave.position.set(island.x + island.radius * 0.52, Math.max(0.5, baseY - 1.8), island.z - 2);
     cave.rotation.y = -0.55;
     group.add(cave);
+    // Raised lookout terraces make each destination feel like a little vertical adventure.
+    for (let terrace = 0; terrace < 3; terrace++) {
+      const angle = terrace * Math.PI * 2 / 3 + 0.4;
+      const tx = island.x + Math.cos(angle) * island.radius * 0.34;
+      const tz = island.z + Math.sin(angle) * island.radius * 0.34;
+      const base = Math.max(1.2, localHeight(tx - island.x, tz - island.z, island.radius, island.height));
+      const topY = base + 4.2 + terrace * 0.55;
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.8, topY - base, 9), caveMat);
+      pillar.position.set(tx, base + (topY - base) / 2, tz);
+      const deck = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.9, 0.75, 12), toon(island.grass));
+      deck.position.set(tx, topY, tz);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(4.15, 0.16, 6, 24), toon(island.sand));
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(tx, topY + 0.42, tz);
+      group.add(pillar, deck, rim);
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), toon(island.tree));
+      beacon.position.set(tx, topY + 1.0, tz);
+      group.add(beacon);
+    }
     for (let k = 0; k < 9; k++) {
       const boulder = makeRock();
       const a = k * Math.PI * 2 / 9;
@@ -274,6 +310,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
 
   // ---------- Collectible stars (Star Hunt mode) ----------
   const stars = [];
+  const objectives = [];
   const starMat = new THREE.MeshStandardMaterial({
     color: 0xffe27a,
     emissive: 0xffc93c,
@@ -291,6 +328,49 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     mesh.position.copy(home);
     group.add(mesh);
     stars.push({ mesh, home, taken: false });
+  }
+
+  // Shell beachcomber: shells are placed along the central island's sandy shoreline.
+  if (mode === 'shells') {
+    const shellMat = new THREE.MeshToonMaterial({ color: 0xffc4d6, roughness: 0.7 });
+    const shellInner = new THREE.MeshToonMaterial({ color: 0xfff1d7 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.18;
+      const r = 48 + (i % 3) * 2.2;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const shell = new THREE.Group();
+      const fan = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), shellMat);
+      fan.scale.set(1.1, 0.42, 0.7);
+      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 6), shellInner);
+      inner.position.y = 0.12;
+      shell.add(fan, inner);
+      shell.position.set(x, Math.max(0.35, heightAt(x, z)) + 0.35, z);
+      shell.rotation.y = a;
+      group.add(shell);
+      objectives.push({ mesh: shell, taken: false });
+    }
+  }
+
+  // Crystal cave quest: glowing crystals sit in and around each island's cave mouth.
+  if (mode === 'caves') {
+    const crystalMaterials = [0x9beaff, 0xc7a4ff, 0xffa9cf].map((color) =>
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.72, roughness: 0.28 })
+    );
+    for (let i = 0; i < 12; i++) {
+      const island = islands[i % islands.length];
+      const a = (i % 4) * Math.PI * 0.5 + 0.35;
+      const x = island.x + Math.cos(a) * island.radius * 0.42;
+      const z = island.z + Math.sin(a) * island.radius * 0.42;
+      const crystal = new THREE.Group();
+      const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.7 + (i % 3) * 0.18, 0), crystalMaterials[i % crystalMaterials.length]);
+      shard.scale.y = 1.8;
+      const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), toon(0x667b91));
+      base.position.y = -0.55;
+      crystal.add(shard, base);
+      crystal.position.set(x, Math.max(1.2, heightAt(x, z)) + 1.05, z);
+      group.add(crystal);
+      objectives.push({ mesh: crystal, taken: false });
+    }
   }
 
   // ---------- Clouds ----------
@@ -482,7 +562,22 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   }
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,9,8), wreckTrim);
   mast.position.set(-1,-1.2,0); mast.rotation.z=.22; wreck.add(mast);
-  wreck.position.set(24,-2,-24); wreck.rotation.y=.65; underwaterDecor.add(wreck);
+  wreck.position.set(320,-8,320); wreck.rotation.y=.65; underwaterDecor.add(wreck);
+  // A second landmark creates a real destination to swim toward in the offshore zone.
+  const underwaterArch = new THREE.Group();
+  const archMat = toon(0x5a91a4);
+  const archLegGeo = new THREE.CylinderGeometry(0.55, 0.8, 8, 8);
+  for (const side of [-4, 4]) {
+    const leg = new THREE.Mesh(archLegGeo, archMat);
+    leg.position.set(side, -5.5, 0);
+    underwaterArch.add(leg);
+  }
+  const archTop = new THREE.Mesh(new THREE.TorusGeometry(4, 0.65, 8, 24, Math.PI), archMat);
+  archTop.rotation.z = Math.PI;
+  archTop.position.y = -1.5;
+  underwaterArch.add(archTop);
+  underwaterArch.position.set(355, 0, 345);
+  underwaterDecor.add(underwaterArch);
   const coralMats=[toon(0xff8bb5),toon(0xffc66e),toon(0x9e9bff),toon(0x68d7c0)];
   for(let i=0;i<46;i++){
     const coral=new THREE.Group(), mat=coralMats[i%coralMats.length];
@@ -491,12 +586,12 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
       branch.position.set((rand()-.5)*.8,.5+rand()*.45,(rand()-.5)*.8);
       branch.rotation.z=(rand()-.5)*.8; coral.add(branch);
     }
-    coral.position.set((rand()-.5)*150,-6+(rand()-.5)*1.5,(rand()-.5)*150);
+    coral.position.set(320 + (rand()-.5)*95,-8+(rand()-.5)*1.5,320 + (rand()-.5)*95);
     underwaterDecor.add(coral);
   }
   for(let i=0;i<34;i++){
     const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1.1+rand()*1.8,1),toon(0x607f91));
-    rock.position.set((rand()-.5)*170,-7+rand()*2,(rand()-.5)*170);
+    rock.position.set(320 + (rand()-.5)*120,-10+rand()*2,320 + (rand()-.5)*120);
     rock.scale.y=.65; underwaterDecor.add(rock);
   }
   const bubbles=[];
@@ -505,7 +600,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   for(let i=0;i<65;i++){
     const bubble=new THREE.Mesh(bubbleGeo,bubbleMat);
     bubble.userData={phase:rand()*Math.PI*2,speed:.6+rand()*1.2,baseY:-8-rand()*7};
-    bubble.position.set((rand()-.5)*120,bubble.userData.baseY,(rand()-.5)*120);
+    bubble.position.set(320 + (rand()-.5)*100,bubble.userData.baseY,320 + (rand()-.5)*100);
     bubbles.push(bubble); underwaterDecor.add(bubble);
   }
   group.add(underwaterDecor);
@@ -530,7 +625,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
       fish.position.set((rand() - 0.5) * 5, (rand() - 0.5) * 0.18, (rand() - 0.5) * 3);
       school.add(fish);
     }
-    school.position.set((rand() - 0.5) * 210, -3.2 - rand() * 3.5, (rand() - 0.5) * 210);
+    school.position.set(320 + (rand() - 0.5) * 115, -5.2 - rand() * 3.5, 320 + (rand() - 0.5) * 115);
     school.userData = { phase: rand() * Math.PI * 2, speed: 1.2 + rand() * 1.1, radius: 5 + rand() * 9, homeX: school.position.x, homeZ: school.position.z };
     fishSchools.push(school);
     group.add(school);
@@ -603,5 +698,5 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     currentMaterial.dispose();
   }
 
-  return { group, heightAt, spawn, stars, update, dispose };
+  return { group, heightAt, spawn, stars, objectives, update, dispose };
 }
