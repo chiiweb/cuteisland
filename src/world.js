@@ -109,6 +109,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       clearcoatRoughness: 0.08,
       reflectivity: 0.8,
       transparent: false,
+      side: THREE.DoubleSide,
     })
   );
   water.position.y = -0.04;
