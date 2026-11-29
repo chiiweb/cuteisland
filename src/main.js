@@ -145,7 +145,7 @@ async function startGame({ quality, mode, character }) {
   const swimming = mode === 'swim';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(swimming ? 0x07547c : SKY);
-  scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 7 : 95, swimming ? 48 : 220);
+  scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 18 : 95, swimming ? 125 : 220);
 
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
 
