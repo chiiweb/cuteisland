@@ -15,14 +15,40 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   let seed = 1234;
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-  function heightAt(x, z) {
+  const islands = [
+    { x: 112, z: 4, radius: 27, height: 6.2, name: 'sunny isle' },
+    { x: -104, z: -54, radius: 24, height: 5.6, name: 'flower isle' },
+    { x: 8, z: 128, radius: 30, height: 7.0, name: 'cloud isle' },
+  ];
+  const bridges = [
+    { ax: 48, az: 0, bx: 86, bz: 3 },
+    { ax: -39, az: -21, bx: -82, bz: -43 },
+    { ax: 2, az: 42, bx: 5, bz: 98 },
+  ];
+  function localHeight(x, z, radius, peak) {
     const r = Math.hypot(x, z);
-    const falloff = Math.max(0, 1 - r / 42);
-    const bumps =
-      1.2 * Math.sin(x * 0.2) * Math.cos(z * 0.17) +
-      0.6 * Math.sin(x * 0.7 + z * 0.5) +
-      0.4 * Math.cos(z * 0.9 - x * 0.3);
-    return Math.max(-3, (1 - r / 42) * 7 + falloff * bumps - 1);
+    const falloff = Math.max(0, 1 - r / radius);
+    const bumps = 0.8 * Math.sin(x * 0.18) * Math.cos(z * 0.16) +
+      0.45 * Math.sin(x * 0.43 + z * 0.37);
+    return Math.max(-3, (1 - r / radius) * peak + falloff * bumps - 1);
+  }
+  function segmentDistance(x, z, bridge) {
+    const dx = bridge.bx - bridge.ax;
+    const dz = bridge.bz - bridge.az;
+    const t = THREE.MathUtils.clamp(((x - bridge.ax) * dx + (z - bridge.az) * dz) / (dx * dx + dz * dz), 0, 1);
+    return Math.hypot(x - (bridge.ax + dx * t), z - (bridge.az + dz * t));
+  }
+  function heightAt(x, z) {
+    const main = localHeight(x, z, 62, 8);
+    let height = main;
+    for (const island of islands) {
+      const h = localHeight(x - island.x, z - island.z, island.radius, island.height);
+      if (h > height) height = h;
+    }
+    for (const bridge of bridges) {
+      if (segmentDistance(x, z, bridge) < 2.8) height = Math.max(height, 0.55);
+    }
+    return height;
   }
 
   // ---------- Terrain ----------
@@ -31,7 +57,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   const GRASS_B = new THREE.Color(0x7fc965);
   const ROCK = new THREE.Color(0xc9b08c);
 
-  const terrainGeo = new THREE.PlaneGeometry(120, 120, 160, 160);
+  const terrainGeo = new THREE.PlaneGeometry(180, 180, 200, 200);
   terrainGeo.rotateX(-Math.PI / 2);
   const tp = terrainGeo.attributes.position;
   const colors = new Float32Array(tp.count * 3);
@@ -55,7 +81,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   group.add(terrain);
 
   // ---------- Water (vertex-animated waves) ----------
-  const waterGeo = new THREE.PlaneGeometry(260, 260, 90, 90);
+  const waterGeo = new THREE.PlaneGeometry(500, 500, 160, 160);
   waterGeo.rotateX(-Math.PI / 2);
   const baseX = new Float32Array(waterGeo.attributes.position.count);
   const baseZ = new Float32Array(waterGeo.attributes.position.count);
@@ -192,8 +218,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
 
   const placed = [];
   for (let i = 0, n = 0; n < trees && i < trees * 4; i++) {
-    const x = (rand() - 0.5) * 90;
-    const z = (rand() - 0.5) * 90;
+    const x = (rand() - 0.5) * 126;
+    const z = (rand() - 0.5) * 126;
     const h = heightAt(x, z);
     if (h < 1.0 || h > 5.0) continue;
     if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 2.2)) continue;
@@ -252,9 +278,72 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
       puff.position.set(j * 1.6 - 2.4, rand() * 0.5, rand() * 0.8);
       cloud.add(puff);
     }
-    cloud.position.set((rand() - 0.5) * 200, 22 + rand() * 8, (rand() - 0.5) * 200);
+    cloud.position.set((rand() - 0.5) * 380, 22 + rand() * 8, (rand() - 0.5) * 380);
     clouds.push(cloud);
     group.add(cloud);
+  }
+
+  // Extra islands use the same terrain palette and are joined by walkable wooden bridges.
+  function addIslandTerrain(island) {
+    const size = island.radius * 2.35;
+    const geo = new THREE.PlaneGeometry(size, size, 90, 90);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const islandColors = new Float32Array(pos.count * 3);
+    const sand = new THREE.Color(0xf7e6a6);
+    const grass = new THREE.Color(0x9ddc74);
+    const rock = new THREE.Color(0xc9b08c);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      const h = localHeight(x, z, island.radius, island.height);
+      pos.setY(i, h);
+      const col = h < 0.4 ? sand : h < 4.2 ? grass : rock;
+      islandColors.set([col.r, col.g, col.b], i * 3);
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(islandColors, 3));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient }));
+    mesh.position.set(island.x, 0, island.z);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    for (let n = 0; n < 18; n++) {
+      const angle = rand() * Math.PI * 2;
+      const radius = Math.sqrt(rand()) * island.radius * 0.72;
+      const x = Math.cos(angle) * radius;
+      const z = Math.sin(angle) * radius;
+      const h = localHeight(x, z, island.radius, island.height);
+      if (h < 1) continue;
+      const tree = makeTree(0.65 + rand() * 0.45);
+      tree.position.set(island.x + x, h, island.z + z);
+      tree.rotation.y = rand() * Math.PI * 2;
+      group.add(tree);
+    }
+    const house = makeHouse(houseMats[Math.floor(rand() * houseMats.length)]);
+    house.position.set(island.x, localHeight(0, 0, island.radius, island.height), island.z);
+    house.rotation.y = rand() * Math.PI * 2;
+    group.add(house);
+  }
+  for (const island of islands) addIslandTerrain(island);
+
+  const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xb98555, roughness: 0.86 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xe8c79a, roughness: 0.8 });
+  for (const bridge of bridges) {
+    const dx = bridge.bx - bridge.ax, dz = bridge.bz - bridge.az;
+    const length = Math.hypot(dx, dz);
+    const angle = Math.atan2(-dz, dx);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(length, 0.42, 5.6), bridgeMat);
+    deck.position.set((bridge.ax + bridge.bx) / 2, 0.48, (bridge.az + bridge.bz) / 2);
+    deck.rotation.y = angle;
+    deck.castShadow = deck.receiveShadow = true;
+    group.add(deck);
+    for (const side of [-2.55, 2.55]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(length, 0.55, 0.22), railMat);
+      rail.position.set((bridge.ax + bridge.bx) / 2, 0.9, (bridge.az + bridge.bz) / 2);
+      rail.rotation.y = angle;
+      rail.position.x += Math.sin(angle) * side;
+      rail.position.z += Math.cos(angle) * side;
+      group.add(rail);
+    }
   }
 
   const spawn = new THREE.Vector3(0, heightAt(0, 0) + 0.5, 0);
@@ -276,7 +365,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
 
     for (const cl of clouds) {
       cl.position.x += dt * 1.5;
-      if (cl.position.x > 110) cl.position.x = -110;
+      if (cl.position.x > 200) cl.position.x = -200;
     }
     for (const s of stars) {
       if (s.taken) continue;
