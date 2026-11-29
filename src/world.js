@@ -1,0 +1,285 @@
+import * as THREE from 'three';
+
+const gradient = new THREE.DataTexture(new Uint8Array([120, 200, 255]), 3, 1, THREE.RedFormat);
+gradient.minFilter = THREE.NearestFilter;
+gradient.magFilter = THREE.NearestFilter;
+gradient.needsUpdate = true;
+const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap: gradient });
+
+// Builds the island. Returns handles the game loop needs.
+// The seed is fixed, so the layout is the same every time.
+export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
+  const group = new THREE.Group();
+  scene.add(group);
+
+  let seed = 1234;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+  function heightAt(x, z) {
+    const r = Math.hypot(x, z);
+    const falloff = Math.max(0, 1 - r / 42);
+    const bumps =
+      1.2 * Math.sin(x * 0.2) * Math.cos(z * 0.17) +
+      0.6 * Math.sin(x * 0.7 + z * 0.5) +
+      0.4 * Math.cos(z * 0.9 - x * 0.3);
+    return Math.max(-3, (1 - r / 42) * 7 + falloff * bumps - 1);
+  }
+
+  // ---------- Terrain ----------
+  const SAND = new THREE.Color(0xf7e6a6);
+  const GRASS_A = new THREE.Color(0x9ddc74);
+  const GRASS_B = new THREE.Color(0x7fc965);
+  const ROCK = new THREE.Color(0xc9b08c);
+
+  const terrainGeo = new THREE.PlaneGeometry(120, 120, 160, 160);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const tp = terrainGeo.attributes.position;
+  const colors = new Float32Array(tp.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < tp.count; i++) {
+    const h = heightAt(tp.getX(i), tp.getZ(i));
+    tp.setY(i, h);
+    if (h < 0.4) c.copy(SAND);
+    else if (h < 3.2) c.copy(GRASS_A);
+    else if (h < 5) c.copy(GRASS_B);
+    else c.copy(ROCK);
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+  const terrain = new THREE.Mesh(
+    terrainGeo,
+    new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradient })
+  );
+  terrain.receiveShadow = true;
+  group.add(terrain);
+
+  // ---------- Water (vertex-animated waves) ----------
+  const waterGeo = new THREE.PlaneGeometry(260, 260, 90, 90);
+  waterGeo.rotateX(-Math.PI / 2);
+  const baseX = new Float32Array(waterGeo.attributes.position.count);
+  const baseZ = new Float32Array(waterGeo.attributes.position.count);
+  for (let i = 0; i < baseX.length; i++) {
+    baseX[i] = waterGeo.attributes.position.getX(i);
+    baseZ[i] = waterGeo.attributes.position.getZ(i);
+  }
+  const DEEP = new THREE.Color(0x2f9fe0);
+  const SHALLOW = new THREE.Color(0x8ff0e6);
+  const wc = new Float32Array(waterGeo.attributes.position.count * 3);
+  for (let i = 0; i < baseX.length; i++) {
+    const depth = heightAt(baseX[i], baseZ[i]);
+    const t = THREE.MathUtils.smoothstep(-depth, 0, 2.5);
+    const col = DEEP.clone().lerp(SHALLOW, t);
+    wc.set([col.r, col.g, col.b], i * 3);
+  }
+  waterGeo.setAttribute('color', new THREE.BufferAttribute(wc, 3));
+  const water = new THREE.Mesh(
+    waterGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.92 })
+  );
+  group.add(water);
+
+  // ---------- Scenery ----------
+  const trunkMat = toon(0x9a6b3f);
+  const leafMats = [0x7fd17a, 0x6cc46a, 0x86d98a].map(toon);
+  const leafLight = toon(0xb4ef9c);
+  const rockMat = toon(0xc7c2b6);
+  const petalMats = [0xffa6cf, 0xfff07a, 0xffffff].map(toon);
+  const stemMat = toon(0x6fbf55);
+  const houseMats = [0xffd1dc, 0xc8e7ff, 0xfff0b3].map(toon);
+  const roofMat = toon(0xf08a8a);
+  const doorMat = toon(0x7a5a46);
+
+  const makeTree = (s) => {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.6, 8), trunkMat);
+    trunk.position.y = 0.8;
+    const leaf = leafMats[Math.floor(rand() * leafMats.length)];
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 2), leaf);
+    crown.position.y = 2.25;
+    const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 2), leafLight);
+    crown2.position.set(0.45, 2.85, 0.2);
+    trunk.castShadow = crown.castShadow = crown2.castShadow = true;
+    g.add(trunk, crown, crown2);
+    g.scale.setScalar(s);
+    return g;
+  };
+
+  const makeTuft = () => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.5 + rand() * 0.2, 4), stemMat);
+      blade.position.set((rand() - 0.5) * 0.3, 0.25, (rand() - 0.5) * 0.3);
+      blade.rotation.z = (rand() - 0.5) * 0.4;
+      g.add(blade);
+    }
+    return g;
+  };
+
+  const makeFlower = () => {
+    const g = new THREE.Group();
+    if (rand() < 0.5) {
+      const daisy = new THREE.Group();
+      const center = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), toon(0xffd84a));
+      daisy.add(center);
+      for (let k = 0; k < 6; k++) {
+        const petal = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), petalMats[2]);
+        petal.scale.set(1.4, 0.5, 0.9);
+        petal.position.set(Math.cos((k / 6) * Math.PI * 2) * 0.12, 0, Math.sin((k / 6) * Math.PI * 2) * 0.12);
+        daisy.add(petal);
+      }
+      daisy.position.y = 0.55;
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), stemMat);
+      st.position.y = 0.25;
+      g.add(st, daisy);
+      return g;
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), stemMat);
+    stem.position.y = 0.25;
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 10, 8),
+      petalMats[Math.floor(rand() * petalMats.length)]
+    );
+    bloom.position.y = 0.55;
+    g.add(stem, bloom);
+    return g;
+  };
+
+  const makeRock = () => {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 0), rockMat);
+    rock.position.y = 0.2;
+    rock.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    rock.scale.set(1 + rand() * 0.6, 0.6 + rand() * 0.4, 1 + rand() * 0.6);
+    rock.castShadow = true;
+    return rock;
+  };
+
+  const glassMat = toon(0xbfeaff);
+  const boxMat = toon(0xffffff);
+  const chimneyMat = toon(0xb7847a);
+  const makeHouse = (mat) => {
+    const g = new THREE.Group();
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), mat);
+    walls.position.y = 0.8;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.2, 4), roofMat);
+    roof.position.y = 2.2;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.15, 1, 1);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.05), doorMat);
+    door.position.set(0, 0.45, 1.13);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.05), glassMat);
+    win.position.set(0.6, 1.0, 1.13);
+    const win2 = win.clone();
+    win2.position.x = -0.6;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.14), boxMat);
+    box.position.set(0.6, 0.78, 1.2);
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.8, 0.3), chimneyMat);
+    chimney.position.set(0.55, 2.4, -0.4);
+    walls.castShadow = roof.castShadow = chimney.castShadow = true;
+    g.add(walls, roof, door, win, win2, box, chimney);
+    return g;
+  };
+
+  const placed = [];
+  for (let i = 0, n = 0; n < trees && i < trees * 4; i++) {
+    const x = (rand() - 0.5) * 90;
+    const z = (rand() - 0.5) * 90;
+    const h = heightAt(x, z);
+    if (h < 1.0 || h > 5.0) continue;
+    if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < 2.2)) continue;
+    placed.push({ x, z });
+    n++;
+    const roll = rand();
+    let obj;
+    if (roll < 0.42) obj = makeTree(0.8 + rand() * 0.6);
+    else if (roll < 0.62) obj = makeTuft();
+    else if (roll < 0.85) obj = makeFlower();
+    else obj = makeRock();
+    obj.position.set(x, h, z);
+    obj.rotation.y = rand() * Math.PI * 2;
+    group.add(obj);
+  }
+
+  [
+    [-6, -4, 0],
+    [8, 5, 1],
+    [-10, 9, 2],
+  ].forEach(([x, z, m]) => {
+    const house = makeHouse(houseMats[m]);
+    house.position.set(x, heightAt(x, z), z);
+    house.rotation.y = rand() * 0.5;
+    group.add(house);
+  });
+
+  // ---------- Collectible stars (Star Hunt mode) ----------
+  const stars = [];
+  const starMat = new THREE.MeshStandardMaterial({
+    color: 0xffe27a,
+    emissive: 0xffc93c,
+    emissiveIntensity: 0.9,
+    roughness: 0.3,
+  });
+  for (let tries = 0; stars.length < starCount && tries < 5000; tries++) {
+    const x = (rand() - 0.5) * 70;
+    const z = (rand() - 0.5) * 70;
+    const h = heightAt(x, z);
+    if (h < 1.2 || h > 4.5 || Math.hypot(x, z) < 6) continue;
+    if (stars.some((s) => Math.hypot(s.home.x - x, s.home.z - z) < 6)) continue;
+    const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), starMat);
+    const home = new THREE.Vector3(x, h + 1.4, z);
+    mesh.position.copy(home);
+    group.add(mesh);
+    stars.push({ mesh, home, taken: false });
+  }
+
+  // ---------- Clouds ----------
+  const cloudMat = toon(0xffffff);
+  const clouds = [];
+  for (let i = 0; i < 6; i++) {
+    const cloud = new THREE.Group();
+    for (let j = 0; j < 4; j++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(1.2 + rand() * 0.8, 10, 8), cloudMat);
+      puff.position.set(j * 1.6 - 2.4, rand() * 0.5, rand() * 0.8);
+      cloud.add(puff);
+    }
+    cloud.position.set((rand() - 0.5) * 200, 22 + rand() * 8, (rand() - 0.5) * 200);
+    clouds.push(cloud);
+    group.add(cloud);
+  }
+
+  const spawn = new THREE.Vector3(0, heightAt(0, 0) + 0.5, 0);
+
+  function update(t, dt) {
+    const pa = waterGeo.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const x = baseX[i];
+      const z = baseZ[i];
+      pa.setY(
+        i,
+        Math.sin(x * 0.35 + t * 1.1) * 0.18 +
+          Math.cos(z * 0.28 - t * 0.9) * 0.14 +
+          Math.sin((x + z) * 0.6 + t * 1.7) * 0.05
+      );
+    }
+    pa.needsUpdate = true;
+    waterGeo.computeVertexNormals();
+
+    for (const cl of clouds) {
+      cl.position.x += dt * 1.5;
+      if (cl.position.x > 110) cl.position.x = -110;
+    }
+    for (const s of stars) {
+      if (s.taken) continue;
+      s.mesh.position.y = s.home.y + Math.sin(t * 2 + s.home.x) * 0.25;
+      s.mesh.rotation.y += dt * 2;
+    }
+  }
+
+  function dispose() {
+    scene.remove(group);
+    group.traverse((o) => o.geometry && o.geometry.dispose());
+    starMat.dispose();
+  }
+
+  return { group, heightAt, spawn, stars, update, dispose };
+}
