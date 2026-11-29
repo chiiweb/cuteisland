@@ -2,6 +2,19 @@ import * as THREE from 'three';
 import { makeCharacter, makeFishCharacter, CHARACTERS } from './character.js';
 import { buildWorld } from './world.js';
 import './style.css';
+import menuMusicUrl from '../menu.mp3?url';
+import gameMusicUrl from '../game.mp3?url';
+import swimMusicUrl from '../hachiwareswimaudio.mp3?url';
+
+const menuMusic = new Audio(menuMusicUrl);
+const gameMusic = new Audio(gameMusicUrl);
+const swimMusic = new Audio(swimMusicUrl);
+menuMusic.loop = gameMusic.loop = swimMusic.loop = true;
+menuMusic.volume = 0.32;
+gameMusic.volume = 0.28;
+swimMusic.volume = 0.3;
+function stopMusic() { for (const track of [menuMusic, gameMusic, swimMusic]) { track.pause(); track.currentTime = 0; } }
+function playMenuMusic() { stopMusic(); menuMusic.play().catch(() => {}); }
 
 // ---------- Quality presets ----------
 const QUALITY = {
@@ -54,6 +67,8 @@ menuEl.querySelector('#start').addEventListener('click', () => {
   const q = choose('quality') ?? DEFAULTS.quality;
   const mode = choose('mode') ?? DEFAULTS.mode;
   const character = choose('character') ?? DEFAULTS.character;
+  stopMusic();
+  (mode === 'swim' ? swimMusic : gameMusic).play().catch(() => {});
   menuEl.classList.add('hidden');
   hudEl.classList.remove('hidden');
   startGame({ quality: q, mode, character }).catch((err) => {
@@ -70,6 +85,7 @@ window.addEventListener('keydown', (e) => {
     stopGame();
     menuEl.classList.remove('hidden');
     hudEl.classList.add('hidden');
+    playMenuMusic();
   }
 });
 
@@ -93,7 +109,7 @@ async function startGame({ quality, mode, character }) {
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 95, 220);
 
-  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
 
   scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x8cae72, 2.0));
   const sun = new THREE.DirectionalLight(0xfff4df, 2.7);
@@ -263,8 +279,8 @@ async function startGame({ quality, mode, character }) {
       const nx = p.x + dir.x * SPEED * dt;
       const nz = p.z + dir.z * SPEED * dt;
       if (swimming) {
-        p.x = THREE.MathUtils.clamp(nx, -105, 105);
-        p.z = THREE.MathUtils.clamp(nz, -105, 105);
+        p.x = THREE.MathUtils.clamp(nx, -220, 220);
+        p.z = THREE.MathUtils.clamp(nz, -220, 220);
       } else {
         if (world.heightAt(nx, p.z) > 0.2) p.x = nx;
         if (world.heightAt(p.x, nz) > 0.2) p.z = nz;
@@ -333,7 +349,7 @@ async function startGame({ quality, mode, character }) {
       const sx = camTarget.x + (desired.x - camTarget.x) * f;
       const sy = camTarget.y + (desired.y - camTarget.y) * f;
       const sz = camTarget.z + (desired.z - camTarget.z) * f;
-      if (sy < world.heightAt(sx, sz) + 0.6) {
+      if (!swimming && sy < world.heightAt(sx, sz) + 0.6) {
         desired.set(camTarget.x + (desired.x - camTarget.x) * Math.max(0.15, f - 0.08),
                     camTarget.y + (desired.y - camTarget.y) * Math.max(0.15, f - 0.08),
                     camTarget.z + (desired.z - camTarget.z) * Math.max(0.15, f - 0.08));
@@ -381,6 +397,7 @@ async function startGame({ quality, mode, character }) {
       renderer.domElement.remove();
       world.dispose();
       renderer.dispose();
+      stopMusic();
     },
   };
 }
