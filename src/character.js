@@ -45,14 +45,20 @@ function wrapCharacter(model, label) {
   root.add(body);
   body.add(model);
   const armBones = [];
+  const legBones = [];
   const armRest = new Map();
+  const legRest = new Map();
   model.traverse((node) => {
     if (node.isBone && /(arm|shoulder|hand)/i.test(node.name)) {
       armBones.push(node);
       armRest.set(node, node.rotation.x);
     }
+    if (node.isBone && /(leg|thigh|foot)/i.test(node.name)) {
+      legBones.push(node);
+      legRest.set(node, node.rotation.x);
+    }
   });
-  return { root, body, arms: [], feet: [], armBones, armRest, label };
+  return { root, body, arms: [], feet: [], armBones, armRest, legBones, legRest, label };
 }
 
 export async function makeCharacter(key = 'chiikawa') {
