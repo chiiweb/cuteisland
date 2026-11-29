@@ -16,9 +16,9 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
   const islands = [
-    { x: 108, z: 5, radius: 34, height: 7.2, name: 'sunny isle' },
-    { x: -101, z: -52, radius: 31, height: 6.5, name: 'flower isle' },
-    { x: 8, z: 126, radius: 36, height: 8.0, name: 'cloud isle' },
+    { x: 108, z: 5, radius: 34, height: 7.2, name: 'sunny isle', grass: 0x9bdc72, sand: 0xffe3a0, rock: 0xd5b17d, tree: 0xffd36e },
+    { x: -101, z: -52, radius: 31, height: 6.5, name: 'flower isle', grass: 0xa5df9a, sand: 0xffc9dd, rock: 0xc6b4c9, tree: 0xffa6cf },
+    { x: 8, z: 126, radius: 36, height: 8.0, name: 'cloud isle', grass: 0xb8d9ef, sand: 0xe9f2ff, rock: 0xaebed3, tree: 0xc6dcff },
   ];
   const bridges = [
     { ax: 48, az: 0, bx: 86, bz: 3 },
@@ -290,9 +290,9 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const islandColors = new Float32Array(pos.count * 3);
-    const sand = new THREE.Color(0xf7e6a6);
-    const grass = new THREE.Color(0x9ddc74);
-    const rock = new THREE.Color(0xc9b08c);
+    const sand = new THREE.Color(island.sand);
+    const grass = new THREE.Color(island.grass);
+    const rock = new THREE.Color(island.rock);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       const h = localHeight(x, z, island.radius, island.height);
@@ -306,7 +306,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     mesh.position.set(island.x, 0, island.z);
     mesh.receiveShadow = true;
     group.add(mesh);
-    for (let n = 0; n < 30; n++) {
+    for (let n = 0; n < 42; n++) {
       const angle = rand() * Math.PI * 2;
       const radius = Math.sqrt(rand()) * island.radius * 0.72;
       const x = Math.cos(angle) * radius;
@@ -314,7 +314,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
       const h = localHeight(x, z, island.radius, island.height);
       if (h < 1) continue;
       const choice = rand();
-      const tree = choice < 0.68 ? makeTree(0.65 + rand() * 0.55) : (choice < 0.86 ? makeFlower() : makeRock());
+      const tree = choice < 0.62 ? makeTree(0.7 + rand() * 0.65) : (choice < 0.86 ? makeFlower() : makeRock());
+      if (tree.children?.[1]?.material?.color) tree.children[1].material = toon(island.tree);
       tree.position.set(island.x + x, h, island.z + z);
       tree.rotation.y = rand() * Math.PI * 2;
       group.add(tree);
@@ -363,6 +364,35 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     }
   }
 
+  // Small colorful fish schools swim close to the surface so they can be spotted from the islands.
+  const fishSchools = [];
+  const fishColors = [0xff9fb8, 0xffd66e, 0x83d7d1, 0xb7a6f6, 0xffffff];
+  const fishBodyGeo = new THREE.SphereGeometry(0.42, 12, 8);
+  const fishTailGeo = new THREE.ConeGeometry(0.22, 0.42, 4);
+  const fishEyeGeo = new THREE.SphereGeometry(0.055, 8, 6);
+  for (let i = 0; i < 7; i++) {
+    const school = new THREE.Group();
+    const count = 4 + Math.floor(rand() * 4);
+    for (let j = 0; j < count; j++) {
+      const fish = new THREE.Group();
+      const material = new THREE.MeshToonMaterial({ color: fishColors[Math.floor(rand() * fishColors.length)] });
+      const body = new THREE.Mesh(fishBodyGeo, material);
+      body.scale.set(1.25, 0.72, 0.72);
+      const tail = new THREE.Mesh(fishTailGeo, material);
+      tail.rotation.z = Math.PI / 2;
+      tail.position.x = -0.52;
+      const eye = new THREE.Mesh(fishEyeGeo, new THREE.MeshBasicMaterial({ color: 0x263445 }));
+      eye.position.set(0.28, 0.13, 0.25);
+      fish.add(body, tail, eye);
+      fish.position.set((rand() - 0.5) * 5, (rand() - 0.5) * 0.18, (rand() - 0.5) * 3);
+      school.add(fish);
+    }
+    school.position.set((rand() - 0.5) * 210, 0.28 + rand() * 0.12, (rand() - 0.5) * 210);
+    school.userData = { phase: rand() * Math.PI * 2, speed: 1.2 + rand() * 1.1, radius: 5 + rand() * 9, homeX: school.position.x, homeZ: school.position.z };
+    fishSchools.push(school);
+    group.add(school);
+  }
+
   const spawn = new THREE.Vector3(0, heightAt(0, 0) + 0.5, 0);
 
   function update(t, dt) {
@@ -384,6 +414,17 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
       cl.position.x += dt * 1.5;
       if (cl.position.x > 200) cl.position.x = -200;
     }
+    for (const school of fishSchools) {
+      const data = school.userData;
+      const angle = t * data.speed * 0.12 + data.phase;
+      school.position.x = data.homeX + Math.cos(angle) * data.radius;
+      school.position.z = data.homeZ + Math.sin(angle) * data.radius;
+      school.rotation.y = -angle + Math.PI / 2;
+      school.children.forEach((fish, i) => {
+        fish.position.y = Math.sin(t * 4 + i) * 0.12;
+        fish.children[1].rotation.y = Math.sin(t * 9 + i) * 0.28;
+      });
+    }
     for (const s of stars) {
       if (s.taken) continue;
       s.mesh.position.y = s.home.y + Math.sin(t * 2 + s.home.x) * 0.25;
@@ -395,6 +436,9 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     scene.remove(group);
     group.traverse((o) => o.geometry && o.geometry.dispose());
     starMat.dispose();
+    fishBodyGeo.dispose();
+    fishTailGeo.dispose();
+    fishEyeGeo.dispose();
   }
 
   return { group, heightAt, spawn, stars, update, dispose };
