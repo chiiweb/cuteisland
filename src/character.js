@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import chiikawaFriendsUrl from '../chiikawa_and_friends.glb?url';
+import fishHachiwareUrl from '../fih_hachiware.glb?url';
 
 export const CHARACTERS = {
   chiikawa: { label: 'Chiikawa', group: 'Chiikawa' },
@@ -45,7 +47,7 @@ function wrapCharacter(model, label) {
 
 export async function makeCharacter(key = 'chiikawa') {
   const def = CHARACTERS[key] ?? CHARACTERS.chiikawa;
-  const source = await loadScene('chiikawa_and_friends.glb');
+  const source = await loadScene(chiikawaFriendsUrl);
   const model = source.clone(true);
   const sourceGroup = model.getObjectByName(def.group);
   if (!sourceGroup) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
@@ -56,7 +58,7 @@ export async function makeCharacter(key = 'chiikawa') {
 }
 
 export async function makeFishCharacter() {
-  const source = await loadScene('fih_hachiware.glb');
+  const source = await loadScene(fishHachiwareUrl);
   const model = source.clone(true);
   if (!model.children.length) throw new Error('The fish Hachiware model is empty.');
   return wrapCharacter(model, 'Fish Hachiware');
