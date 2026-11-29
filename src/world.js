@@ -16,9 +16,9 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
   const islands = [
-    { x: 112, z: 4, radius: 27, height: 6.2, name: 'sunny isle' },
-    { x: -104, z: -54, radius: 24, height: 5.6, name: 'flower isle' },
-    { x: 8, z: 128, radius: 30, height: 7.0, name: 'cloud isle' },
+    { x: 108, z: 5, radius: 34, height: 7.2, name: 'sunny isle' },
+    { x: -101, z: -52, radius: 31, height: 6.5, name: 'flower isle' },
+    { x: 8, z: 126, radius: 36, height: 8.0, name: 'cloud isle' },
   ];
   const bridges = [
     { ax: 48, az: 0, bx: 86, bz: 3 },
@@ -306,14 +306,15 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     mesh.position.set(island.x, 0, island.z);
     mesh.receiveShadow = true;
     group.add(mesh);
-    for (let n = 0; n < 18; n++) {
+    for (let n = 0; n < 30; n++) {
       const angle = rand() * Math.PI * 2;
       const radius = Math.sqrt(rand()) * island.radius * 0.72;
       const x = Math.cos(angle) * radius;
       const z = Math.sin(angle) * radius;
       const h = localHeight(x, z, island.radius, island.height);
       if (h < 1) continue;
-      const tree = makeTree(0.65 + rand() * 0.45);
+      const choice = rand();
+      const tree = choice < 0.68 ? makeTree(0.65 + rand() * 0.55) : (choice < 0.86 ? makeFlower() : makeRock());
       tree.position.set(island.x + x, h, island.z + z);
       tree.rotation.y = rand() * Math.PI * 2;
       group.add(tree);
@@ -322,6 +323,22 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     house.position.set(island.x, localHeight(0, 0, island.radius, island.height), island.z);
     house.rotation.y = rand() * Math.PI * 2;
     group.add(house);
+
+    // A little landmark garden on each island makes the destinations feel distinct.
+    const markerMat = toon(island.name === 'sunny isle' ? 0xffd36e : island.name === 'flower isle' ? 0xffa6cf : 0xb9c9ff);
+    const marker = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.16, 8, 24), markerMat);
+    marker.position.set(island.x, localHeight(0, 0, island.radius, island.height) + 2.3, island.z + 4.2);
+    marker.rotation.x = Math.PI / 2;
+    marker.castShadow = true;
+    group.add(marker);
+    const sign = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.5, 8), trunkMat);
+    post.position.y = 0.75;
+    const board = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 0.18), houseMats[islands.indexOf(island) % houseMats.length]);
+    board.position.y = 1.45;
+    sign.add(post, board);
+    sign.position.set(island.x - 5, localHeight(-5, 0, island.radius, island.height), island.z - 3);
+    group.add(sign);
   }
   for (const island of islands) addIslandTerrain(island);
 
