@@ -44,18 +44,18 @@ function wrapCharacter(model, label) {
   const body = new THREE.Group();
   root.add(body);
   body.add(model);
-  return { root, body, arms: [], feet: [], label };
+  const armBones = [];
+  model.traverse((node) => {
+    if (node.isBone && /(arm|shoulder|hand)/i.test(node.name)) armBones.push(node);
+  });
+  return { root, body, arms: [], feet: [], armBones, label };
 }
 
 export async function makeCharacter(key = 'chiikawa') {
   const def = CHARACTERS[key] ?? CHARACTERS.chiikawa;
   const source = await loadScene(modelUrls.friends);
-  const model = source.clone(true);
-  const sourceGroup = model.getObjectByName(def.group);
-  if (!sourceGroup) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
-  const rootNode = model.getObjectByName('RootNode');
-  if (rootNode) for (const child of [...rootNode.children]) if (child !== sourceGroup) rootNode.remove(child);
-  if (!model.children.length) throw new Error(`The ${def.label} model is empty.`);
+  const model = source.getObjectByName(def.group)?.clone(true);
+  if (!model) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
   return wrapCharacter(model, def.label);
 }
 
