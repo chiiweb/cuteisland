@@ -45,17 +45,24 @@ function wrapCharacter(model, label) {
   root.add(body);
   body.add(model);
   const armBones = [];
+  const armRest = new Map();
   model.traverse((node) => {
-    if (node.isBone && /(arm|shoulder|hand)/i.test(node.name)) armBones.push(node);
+    if (node.isBone && /(arm|shoulder|hand)/i.test(node.name)) {
+      armBones.push(node);
+      armRest.set(node, node.rotation.x);
+    }
   });
-  return { root, body, arms: [], feet: [], armBones, label };
+  return { root, body, arms: [], feet: [], armBones, armRest, label };
 }
 
 export async function makeCharacter(key = 'chiikawa') {
   const def = CHARACTERS[key] ?? CHARACTERS.chiikawa;
   const source = await loadScene(modelUrls.friends);
-  const model = source.getObjectByName(def.group)?.clone(true);
-  if (!model) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
+  source.updateMatrixWorld(true);
+  const sourceGroup = source.getObjectByName(def.group);
+  if (!sourceGroup) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
+  const model = sourceGroup.clone(true);
+  sourceGroup.matrixWorld.decompose(model.position, model.quaternion, model.scale);
   return wrapCharacter(model, def.label);
 }
 
