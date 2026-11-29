@@ -46,9 +46,11 @@ function wrapCharacter(model, label) {
 export async function makeCharacter(key = 'chiikawa') {
   const def = CHARACTERS[key] ?? CHARACTERS.chiikawa;
   const source = await loadScene('chiikawa_and_friends.glb');
-  const sourceGroup = source.getObjectByName(def.group);
+  const model = source.clone(true);
+  const sourceGroup = model.getObjectByName(def.group);
   if (!sourceGroup) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
-  const model = sourceGroup.clone(true);
+  const rootNode = model.getObjectByName('RootNode');
+  if (rootNode) for (const child of [...rootNode.children]) if (child !== sourceGroup) rootNode.remove(child);
   if (!model.children.length) throw new Error(`The ${def.label} model is empty.`);
   return wrapCharacter(model, def.label);
 }
