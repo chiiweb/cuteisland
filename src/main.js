@@ -98,7 +98,7 @@ async function startGame({ quality, mode, character }) {
 
   const swimming = mode === 'swim';
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
-  hero.root.position.copy(world.spawn);
+  hero.root.position.copy(swimming ? new THREE.Vector3(48, 0.35, 0) : world.spawn);
   scene.add(hero.root);
   hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
 
