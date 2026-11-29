@@ -366,7 +366,6 @@ async function startGame({ quality, mode, character }) {
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('wheel', onWheel);
       touchControls.remove();
-      hero.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose(); } });
       renderer.domElement.remove();
       world.dispose();
       renderer.dispose();
