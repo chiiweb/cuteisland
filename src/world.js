@@ -8,7 +8,7 @@ const toon = (color) => new THREE.MeshToonMaterial({ color, gradientMap: gradien
 
 // Builds the island. Returns handles the game loop needs.
 // The seed is fixed, so the layout is the same every time.
-export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
+export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore' } = {}) {
   const group = new THREE.Group();
   scene.add(group);
 
