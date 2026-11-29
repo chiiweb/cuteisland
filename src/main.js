@@ -16,6 +16,34 @@ swimMusic.volume = 0.3;
 function stopMusic() { for (const track of [menuMusic, gameMusic, swimMusic]) { track.pause(); track.currentTime = 0; } }
 function playMenuMusic() { stopMusic(); menuMusic.play().catch(() => {}); }
 
+let sfxContext;
+function playSfx(kind = 'tap') {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    sfxContext ??= new AudioCtx();
+    if (sfxContext.state === 'suspended') sfxContext.resume();
+    const now = sfxContext.currentTime;
+    const presets = {
+      tap: [520, 760, 0.075], start: [420, 880, 0.16],
+      jump: [300, 620, 0.13], land: [180, 120, 0.09],
+      collect: [760, 1180, 0.18], run: [130, 95, 0.045],
+    };
+    const [from, to, duration] = presets[kind] || presets.tap;
+    const osc = sfxContext.createOscillator();
+    const gain = sfxContext.createGain();
+    osc.type = kind === 'run' ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(from, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), now + duration);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(kind === 'run' ? 0.035 : 0.09, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain).connect(sfxContext.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  } catch {}
+}
+
 // ---------- Quality presets ----------
 const QUALITY = {
   high: { pixelRatio: 2, shadowSize: 2048, trees: 320, stars: 14, antialias: true },
@@ -68,6 +96,7 @@ menuEl.querySelectorAll('[data-group="character"] .opt').forEach((b) => {
 });
 
 menuEl.querySelector('#start').addEventListener('click', () => {
+  playSfx('start');
   const q = choose('quality') ?? DEFAULTS.quality;
   const mode = choose('mode') ?? DEFAULTS.mode;
   const character = choose('character') ?? DEFAULTS.character;
@@ -242,6 +271,8 @@ async function startGame({ quality, mode, character }) {
   let grounded = true;
   let facing = 0;
   let walkT = 0;
+  let lastRunSound = 0;
+  let wasGrounded = true;
   let collected = 0;
   let startedAt = performance.now();
   let finished = false;
@@ -279,9 +310,11 @@ async function startGame({ quality, mode, character }) {
     if (moving) dir.normalize();
 
     const p = hero.root.position;
+    const sprinting = !swimming && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
+    const moveSpeed = swimming ? SPEED : SPEED * (sprinting ? 1.75 : 1);
     if (moving) {
-      const nx = p.x + dir.x * SPEED * dt;
-      const nz = p.z + dir.z * SPEED * dt;
+      const nx = p.x + dir.x * moveSpeed * dt;
+      const nz = p.z + dir.z * moveSpeed * dt;
       if (swimming) {
         p.x = THREE.MathUtils.clamp(nx, -220, 220);
         p.z = THREE.MathUtils.clamp(nz, -220, 220);
@@ -300,6 +333,7 @@ async function startGame({ quality, mode, character }) {
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
     } else {
       if ((keys.has('Space') || jumpPressed) && grounded) {
+        playSfx('jump');
         vel.y = JUMP;
         grounded = false;
       }
@@ -310,18 +344,28 @@ async function startGame({ quality, mode, character }) {
         p.y = ground;
         vel.y = 0;
         grounded = true;
+        if (!wasGrounded) playSfx('land');
       }
+      wasGrounded = grounded;
     }
 
     // Character animation
     hero.root.rotation.y = facing;
     if (swimming) hero.root.rotation.z = moving ? Math.sin(t * 7) * 0.06 : Math.sin(t * 2) * 0.025;
-    if (moving && grounded) walkT += dt * 10;
+    if (moving && grounded) walkT += dt * (sprinting ? 17 : 10);
     const stride = moving && grounded ? Math.sin(walkT) : 0;
+    if (sprinting && moving && grounded && elapsed - lastRunSound > 0.34) {
+      playSfx('run');
+      lastRunSound = elapsed;
+    }
     hero.body.position.y = swimming ? 0 : (grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0);
     hero.body.scale.set(1, 1 + Math.sin(t * 2) * 0.02, 1);
     if (hero.arms[0]) hero.arms[0].rotation.x = stride * 0.6;
     if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
+    if (hero.armBones?.length) hero.armBones.forEach((bone, i) => {
+      const side = /left|l_/i.test(bone.name) ? -1 : 1;
+      bone.rotation.x += Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (sprinting ? 0.42 : 0.25) : 0.035) * side;
+    });
     if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
     if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
 
@@ -333,6 +377,7 @@ async function startGame({ quality, mode, character }) {
           s.taken = true;
           s.mesh.visible = false;
           collected++;
+          playSfx('collect');
         }
       }
       if (collected === world.stars.length) {
