@@ -245,7 +245,17 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     arch.position.y = 2.1;
     const darkness = new THREE.Mesh(new THREE.CircleGeometry(2.0, 18), caveInner);
     darkness.position.set(0, 1.65, -0.12);
-    cave.add(arch, darkness);
+    const tunnel = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.95, 1.95, 7, 16, 1, true, 0, Math.PI),
+      caveInner
+    );
+    tunnel.rotation.x = Math.PI / 2;
+    tunnel.rotation.z = Math.PI / 2;
+    tunnel.position.set(0, 1.65, -2.8);
+    const caveFloor = new THREE.Mesh(new THREE.CircleGeometry(1.85, 18), toon(0x65768a));
+    caveFloor.rotation.x = -Math.PI / 2;
+    caveFloor.position.set(0, 0.12, -2.6);
+    cave.add(arch, darkness, tunnel, caveFloor);
     cave.position.set(island.x + island.radius * 0.52, Math.max(0.5, baseY - 1.8), island.z - 2);
     cave.rotation.y = -0.55;
     group.add(cave);
@@ -264,6 +274,20 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       rim.rotation.x = Math.PI / 2;
       rim.position.set(tx, topY + 0.42, tz);
       group.add(pillar, deck, rim);
+      // Curved stepping stones lead up to the lookout instead of leaving it as an unreachable prop.
+      for (let stepIndex = 0; stepIndex < 8; stepIndex++) {
+        const progress = (stepIndex + 1) / 9;
+        const stepAngle = angle + 0.62;
+        const stepRadius = island.radius * 0.34 * (1 - progress) + 4.2 * progress;
+        const stepX = island.x + Math.cos(stepAngle) * stepRadius;
+        const stepZ = island.z + Math.sin(stepAngle) * stepRadius;
+        const stepY = base + (topY - base) * progress;
+        const stair = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.28, 1.25), toon(island.sand));
+        stair.position.set(stepX, stepY, stepZ);
+        stair.rotation.y = -stepAngle;
+        stair.castShadow = stair.receiveShadow = true;
+        group.add(stair);
+      }
       const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), toon(island.tree));
       beacon.position.set(tx, topY + 1.0, tz);
       group.add(beacon);
