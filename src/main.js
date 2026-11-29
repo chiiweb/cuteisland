@@ -291,9 +291,15 @@ async function startGame({ quality, mode, character }) {
   });
   jumpButton.addEventListener('pointerup', () => { jumpPressed = false; });
   jumpButton.addEventListener('pointercancel', () => { jumpPressed = false; });
-  dashButton.addEventListener('pointerdown', (e) => { e.preventDefault(); dashPressed = true; });
-  dashButton.addEventListener('pointerup', () => { dashPressed = false; });
-  dashButton.addEventListener('pointercancel', () => { dashPressed = false; });
+  dashButton.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    dashPressed = true;
+    try { dashButton.setPointerCapture(e.pointerId); } catch {}
+  });
+  const releaseDash = () => { dashPressed = false; };
+  dashButton.addEventListener('pointerup', releaseDash);
+  dashButton.addEventListener('pointercancel', releaseDash);
+  dashButton.addEventListener('lostpointercapture', releaseDash);
 
   // State
   const GRAVITY = -24;
