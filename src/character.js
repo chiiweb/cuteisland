@@ -14,7 +14,7 @@ const cache = new Map();
 
 function loadScene(file) {
   if (!cache.has(file)) {
-    cache.set(file, loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then((gltf) => gltf.scene));
+    cache.set(file, loader.loadAsync(file).then((gltf) => gltf.scene));
   }
   return cache.get(file);
 }
