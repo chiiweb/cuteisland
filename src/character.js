@@ -60,7 +60,9 @@ function prepare(scene, { body, patch }) {
 export async function makeCharacter(key = 'mochi') {
   const def = CHARACTERS[key] ?? CHARACTERS.mochi;
   const source = await loadGLB(def.file);
+  if (!source) throw new Error(`The ${def.label} model file did not contain a scene.`);
   const model = prepare(source, { body: def.body, patch: def.patch });
+  if (!model.children.length) throw new Error(`The ${def.label} model has no visible mesh parts.`);
 
   const root = new THREE.Group();
   const body = new THREE.Group();
