@@ -1,77 +1,61 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
-// Original plush-style characters. These are NOT official Chiikawa designs.
-// Models are sculpted by tools/gen_characters.py and stored in public/models/.
-
 export const CHARACTERS = {
-  mochi: { label: 'Mochi', file: 'models/mochi.glb', body: 0xfff9f2 },
-  calico: { label: 'Calico', file: 'models/calico.glb', body: 0xfff4e6, patch: 0xd9a06a },
-  bunny: { label: 'Bunny', file: 'models/bunny.glb', body: 0xf5f0ff },
+  chiikawa: { label: 'Chiikawa', group: 'Chiikawa' },
+  hachiware: { label: 'Hachiware', group: 'Hachiware' },
+  usagi: { label: 'Usagi', group: 'Usagi' },
 };
-
-// Soft two-tone ramp for an anime-style toon look.
-const gradient = new THREE.DataTexture(new Uint8Array([120, 200, 255]), 3, 1, THREE.RedFormat);
-gradient.minFilter = THREE.NearestFilter;
-gradient.magFilter = THREE.NearestFilter;
-gradient.needsUpdate = true;
-
 
 const loader = new GLTFLoader();
 const cache = new Map();
 
-function loadGLB(file) {
+function loadScene(file) {
   if (!cache.has(file)) {
-    cache.set(
-      file,
-      loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then((gltf) => gltf.scene)
-    );
+    cache.set(file, loader.loadAsync(`${import.meta.env.BASE_URL}${file}`).then((gltf) => gltf.scene));
   }
   return cache.get(file);
 }
 
-// Part colours, chosen by node name so they don't depend on the GLB's colour data.
-const colorFor = (name, bodyColor, patchColor) => {
-  if (name.startsWith('earin')) return 0xffa8c4;
-  if (name.startsWith('eye')) return 0x2b2024;
-  if (name.startsWith('cheek')) return 0xff7fa6;
-  if (name.startsWith('patch')) return patchColor;
-  return bodyColor;
-};
-
-// Clone the loaded scene and colour each part with a toon material.
-function prepare(scene, { body, patch }) {
-  const clone = scene.clone(true);
-  const meshes = [];
-  clone.traverse((o) => o.isMesh && meshes.push(o));
-  for (const o of meshes) {
+function fitModel(model, targetHeight = 1.8) {
+  model.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(model);
+  const size = bounds.getSize(new THREE.Vector3());
+  const height = Math.max(size.y, 0.001);
+  model.scale.multiplyScalar(targetHeight / height);
+  model.updateMatrixWorld(true);
+  const fitted = new THREE.Box3().setFromObject(model);
+  model.position.y -= fitted.min.y;
+  model.traverse((o) => {
+    if (!o.isMesh) return;
     o.castShadow = true;
-    o.receiveShadow = false;
-    // Some exported meshes have no normals; without them the toon shader renders black.
+    o.receiveShadow = true;
     if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
-    o.material = new THREE.MeshToonMaterial({
-      color: colorFor(o.name, body, patch),
-      gradientMap: gradient,
-    });
-  }
-  return clone;
+  });
 }
 
-export async function makeCharacter(key = 'mochi') {
-  const def = CHARACTERS[key] ?? CHARACTERS.mochi;
-  const source = await loadGLB(def.file);
-  if (!source) throw new Error(`The ${def.label} model file did not contain a scene.`);
-  const model = prepare(source, { body: def.body, patch: def.patch });
-  if (!model.children.length) throw new Error(`The ${def.label} model has no visible mesh parts.`);
-
+function wrapCharacter(model, label) {
+  fitModel(model);
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
   body.add(model);
+  return { root, body, arms: [], feet: [], label };
+}
 
-  const find = (name) => model.getObjectByName(name);
-  const arms = [find('arm_L'), find('arm_R')];
-  const feet = [find('foot_L'), find('foot_R')];
+export async function makeCharacter(key = 'chiikawa') {
+  const def = CHARACTERS[key] ?? CHARACTERS.chiikawa;
+  const source = await loadScene('chiikawa_and_friends.glb');
+  const sourceGroup = source.getObjectByName(def.group);
+  if (!sourceGroup) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
+  const model = sourceGroup.clone(true);
+  if (!model.children.length) throw new Error(`The ${def.label} model is empty.`);
+  return wrapCharacter(model, def.label);
+}
 
-  return { root, body, arms, feet, label: def.label };
+export async function makeFishCharacter() {
+  const source = await loadScene('fih_hachiware.glb');
+  const model = source.clone(true);
+  if (!model.children.length) throw new Error('The fish Hachiware model is empty.');
+  return wrapCharacter(model, 'Fish Hachiware');
 }
