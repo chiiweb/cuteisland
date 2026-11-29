@@ -47,8 +47,10 @@ menuEl.querySelector('#start').addEventListener('click', () => {
   menuEl.classList.add('hidden');
   hudEl.classList.remove('hidden');
   startGame({ quality: q, mode, character }).catch((err) => {
-    console.error(err);
-    statusEl.textContent = 'Could not load the character model.';
+    console.error('Cuteisland failed to start:', err);
+    statusEl.textContent = `Could not start: ${err?.message ?? 'unknown error'}`;
+    hudEl.classList.add('hidden');
+    menuEl.classList.remove('hidden');
   });
 });
 
@@ -101,6 +103,8 @@ async function startGame({ quality, mode, character }) {
 
   // Input
   const keys = new Set();
+  const touchMove = { x: 0, y: 0 };
+  let jumpPressed = false;
   let yaw = 0;
   let pitch = 0.42;
   let dragging = false;
@@ -113,10 +117,12 @@ async function startGame({ quality, mode, character }) {
   const onKeyUp = (e) => keys.delete(e.code);
   const onBlur = () => keys.clear();
   const onDown = (e) => {
+    // Mouse drag or a right-side touch drag rotates the camera. The left side is reserved for the joystick.
+    if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.42) return;
     dragging = true;
     lx = e.clientX;
     ly = e.clientY;
-    renderer.domElement.setPointerCapture(e.pointerId);
+    try { renderer.domElement.setPointerCapture(e.pointerId); } catch {}
   };
   const onUp = () => (dragging = false);
   const onMove = (e) => {
@@ -143,6 +149,55 @@ async function startGame({ quality, mode, character }) {
   renderer.domElement.addEventListener('pointerup', onUp);
   renderer.domElement.addEventListener('pointermove', onMove);
   renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
+
+  // Touch controls are created for phones and tablets; keyboard controls remain available.
+  const touchControls = document.createElement('div');
+  touchControls.id = 'touch-controls';
+  touchControls.innerHTML = `
+    <div id="move-pad" aria-label="movement joystick"><div id="move-knob"></div></div>
+    <button id="jump-button" type="button">jump</button>`;
+  app.appendChild(touchControls);
+  const movePad = touchControls.querySelector('#move-pad');
+  const moveKnob = touchControls.querySelector('#move-knob');
+  const jumpButton = touchControls.querySelector('#jump-button');
+  let joystickPointer = null;
+  const updateJoystick = (e) => {
+    const rect = movePad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const max = rect.width * 0.32;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const length = Math.hypot(dx, dy) || 1;
+    const scale = Math.min(1, max / length);
+    const px = dx * scale;
+    const py = dy * scale;
+    moveKnob.style.transform = `translate(${px}px, ${py}px)`;
+    touchMove.x = px / max;
+    touchMove.y = py / max;
+  };
+  const resetJoystick = () => {
+    joystickPointer = null;
+    touchMove.x = 0;
+    touchMove.y = 0;
+    moveKnob.style.transform = 'translate(0px, 0px)';
+  };
+  movePad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    joystickPointer = e.pointerId;
+    try { movePad.setPointerCapture(e.pointerId); } catch {}
+    updateJoystick(e);
+  });
+  movePad.addEventListener('pointermove', (e) => {
+    if (e.pointerId === joystickPointer) updateJoystick(e);
+  });
+  movePad.addEventListener('pointerup', (e) => {
+    if (e.pointerId === joystickPointer) resetJoystick();
+  });
+  movePad.addEventListener('pointercancel', resetJoystick);
+  jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpPressed = true; });
+  jumpButton.addEventListener('pointerup', () => { jumpPressed = false; });
+  jumpButton.addEventListener('pointercancel', () => { jumpPressed = false; });
 
   // State
   const GRAVITY = -24;
@@ -179,8 +234,10 @@ async function startGame({ quality, mode, character }) {
 
     const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-    const inF = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-    const inR = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const inF = Math.max(-1, Math.min(1,
+      (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - touchMove.y));
+    const inR = Math.max(-1, Math.min(1,
+      (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + touchMove.x));
     const dir = forward.multiplyScalar(inF).add(right.multiplyScalar(inR));
     const moving = dir.lengthSq() > 0;
     if (moving) dir.normalize();
@@ -196,7 +253,7 @@ async function startGame({ quality, mode, character }) {
       facing += dAng * Math.min(1, dt * 12);
     }
 
-    if (keys.has('Space') && grounded) {
+    if ((keys.has('Space') || jumpPressed) && grounded) {
       vel.y = JUMP;
       grounded = false;
     }
@@ -215,10 +272,10 @@ async function startGame({ quality, mode, character }) {
     const stride = moving && grounded ? Math.sin(walkT) : 0;
     hero.body.position.y = grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0;
     hero.body.scale.set(1, 1 + Math.sin(t * 2) * 0.02, 1);
-    hero.arms[0].rotation.x = stride * 0.6;
-    hero.arms[1].rotation.x = -stride * 0.6;
-    hero.feet[0].position.z = 0.05 + stride * 0.08;
-    hero.feet[1].position.z = 0.05 - stride * 0.08;
+    if (hero.arms[0]) hero.arms[0].rotation.x = stride * 0.6;
+    if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
+    if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
+    if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
 
     // Star hunt
     if (mode === 'stars' && !finished) {
@@ -288,6 +345,11 @@ async function startGame({ quality, mode, character }) {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', onDown);
+      renderer.domElement.removeEventListener('pointerup', onUp);
+      renderer.domElement.removeEventListener('pointermove', onMove);
+      renderer.domElement.removeEventListener('wheel', onWheel);
+      touchControls.remove();
       renderer.domElement.remove();
       world.dispose();
       renderer.dispose();
