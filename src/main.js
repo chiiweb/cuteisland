@@ -1,0 +1,302 @@
+import * as THREE from 'three';
+import { makeCharacter, CHARACTERS } from './character.js';
+import { buildWorld } from './world.js';
+import './style.css';
+
+// ---------- Quality presets ----------
+const QUALITY = {
+  high: { pixelRatio: 2, shadowSize: 2048, trees: 320, stars: 14, antialias: true },
+  medium: { pixelRatio: 1.25, shadowSize: 1024, trees: 200, stars: 12, antialias: true },
+  low: { pixelRatio: 1, shadowSize: 512, trees: 110, stars: 10, antialias: false },
+};
+
+const DEFAULTS = { quality: 'high', mode: 'explore', character: 'mochi' };
+const menuEl = document.getElementById('menu');
+const hudEl = document.getElementById('hud');
+const statusEl = document.getElementById('status');
+const app = document.getElementById('app');
+
+let running = false;
+let game = null;
+
+function choose(group) {
+  return menuEl.querySelector(`[data-group="${group}"] .on`)?.dataset.value;
+}
+
+// Menu buttons: one selected per group
+menuEl.querySelectorAll('.opt').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const group = btn.closest('[data-group]');
+    group.querySelectorAll('.opt').forEach((b) => b.classList.remove('on'));
+    btn.classList.add('on');
+  });
+});
+// Initialise defaults
+for (const [g, v] of Object.entries(DEFAULTS)) {
+  menuEl.querySelector(`[data-group="${g}"] [data-value="${v}"]`)?.classList.add('on');
+}
+// Character preview labels
+menuEl.querySelectorAll('[data-group="character"] .opt').forEach((b) => {
+  b.textContent = CHARACTERS[b.dataset.value].label;
+});
+
+menuEl.querySelector('#start').addEventListener('click', () => {
+  const q = choose('quality') ?? DEFAULTS.quality;
+  const mode = choose('mode') ?? DEFAULTS.mode;
+  const character = choose('character') ?? DEFAULTS.character;
+  menuEl.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+  startGame({ quality: q, mode, character }).catch((err) => {
+    console.error(err);
+    statusEl.textContent = 'Could not load the character model.';
+  });
+});
+
+// Pressing Esc returns to the menu
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && running) {
+    stopGame();
+    menuEl.classList.remove('hidden');
+    hudEl.classList.add('hidden');
+  }
+});
+
+// ---------- Game ----------
+async function startGame({ quality, mode, character }) {
+  stopGame();
+  const Q = QUALITY[quality];
+
+  const renderer = new THREE.WebGLRenderer({ antialias: Q.antialias, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NoToneMapping;
+  app.appendChild(renderer.domElement);
+
+  const SKY = 0xa6e0ff;
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 80, 190);
+
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
+
+  scene.add(new THREE.HemisphereLight(0xeaf7ff, 0xa6d88a, 1.7));
+  const sun = new THREE.DirectionalLight(0xfff3dc, 2.1);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
+  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 });
+  sun.shadow.bias = -0.0006;
+  scene.add(sun, sun.target);
+
+  const world = buildWorld(scene, {
+    trees: Q.trees,
+    starCount: mode === 'stars' ? Q.stars : 0,
+  });
+
+  const hero = await makeCharacter(character);
+  hero.root.position.copy(world.spawn);
+  scene.add(hero.root);
+  hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
+
+  // Input
+  const keys = new Set();
+  let yaw = 0;
+  let pitch = 0.42;
+  let dragging = false;
+  let lx = 0;
+  let ly = 0;
+  const onKeyDown = (e) => {
+    keys.add(e.code);
+    if (e.code === 'Space') e.preventDefault();
+  };
+  const onKeyUp = (e) => keys.delete(e.code);
+  const onBlur = () => keys.clear();
+  const onDown = (e) => {
+    dragging = true;
+    lx = e.clientX;
+    ly = e.clientY;
+    renderer.domElement.setPointerCapture(e.pointerId);
+  };
+  const onUp = () => (dragging = false);
+  const onMove = (e) => {
+    if (!dragging) return;
+    yaw -= (e.clientX - lx) * 0.005;
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - ly) * 0.004, 0.15, 1.2);
+    lx = e.clientX;
+    ly = e.clientY;
+  };
+  const onWheel = (e) => {
+    dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.01, 5, 16);
+  };
+  const onResize = () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onBlur);
+  window.addEventListener('resize', onResize);
+  renderer.domElement.addEventListener('pointerdown', onDown);
+  renderer.domElement.addEventListener('pointerup', onUp);
+  renderer.domElement.addEventListener('pointermove', onMove);
+  renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
+
+  // State
+  const GRAVITY = -24;
+  const JUMP = 9;
+  const SPEED = 6;
+  let dist = 9;
+  const vel = new THREE.Vector3();
+  let grounded = true;
+  let facing = 0;
+  let walkT = 0;
+  let collected = 0;
+  let startedAt = performance.now();
+  let finished = false;
+  const camTarget = new THREE.Vector3();
+  const desired = new THREE.Vector3();
+  let lastT = performance.now();
+  let elapsed = 0;
+
+  function hud() {
+    if (mode === 'stars') {
+      const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
+      statusEl.textContent = `Stars ${collected} / ${world.stars.length}   Time ${secs.toFixed(1)}s`;
+    } else {
+      statusEl.textContent = `Explore mode · ${CHARACTERS[character].label} · ${quality} quality`;
+    }
+  }
+  let finishedAt = 0;
+
+  function update(dt) {
+    const t = elapsed;
+
+    if (keys.has('KeyQ')) yaw += dt * 1.8;
+    if (keys.has('KeyE')) yaw -= dt * 1.8;
+
+    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const inF = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+    const inR = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+    const dir = forward.multiplyScalar(inF).add(right.multiplyScalar(inR));
+    const moving = dir.lengthSq() > 0;
+    if (moving) dir.normalize();
+
+    const p = hero.root.position;
+    if (moving) {
+      const nx = p.x + dir.x * SPEED * dt;
+      const nz = p.z + dir.z * SPEED * dt;
+      if (world.heightAt(nx, p.z) > 0.2) p.x = nx;
+      if (world.heightAt(p.x, nz) > 0.2) p.z = nz;
+      let dAng = Math.atan2(dir.x, dir.z) - facing;
+      dAng = Math.atan2(Math.sin(dAng), Math.cos(dAng));
+      facing += dAng * Math.min(1, dt * 12);
+    }
+
+    if (keys.has('Space') && grounded) {
+      vel.y = JUMP;
+      grounded = false;
+    }
+    vel.y += GRAVITY * dt;
+    p.y += vel.y * dt;
+    const ground = Math.max(world.heightAt(p.x, p.z), 0);
+    if (p.y <= ground) {
+      p.y = ground;
+      vel.y = 0;
+      grounded = true;
+    }
+
+    // Character animation
+    hero.root.rotation.y = facing;
+    if (moving && grounded) walkT += dt * 10;
+    const stride = moving && grounded ? Math.sin(walkT) : 0;
+    hero.body.position.y = grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0;
+    hero.body.scale.set(1, 1 + Math.sin(t * 2) * 0.02, 1);
+    hero.arms[0].rotation.x = stride * 0.6;
+    hero.arms[1].rotation.x = -stride * 0.6;
+    hero.feet[0].position.z = 0.05 + stride * 0.08;
+    hero.feet[1].position.z = 0.05 - stride * 0.08;
+
+    // Star hunt
+    if (mode === 'stars' && !finished) {
+      for (const s of world.stars) {
+        if (s.taken) continue;
+        if (s.mesh.position.distanceTo(p.clone().add(new THREE.Vector3(0, 0.8, 0))) < 1.2) {
+          s.taken = true;
+          s.mesh.visible = false;
+          collected++;
+        }
+      }
+      if (collected === world.stars.length) {
+        finished = true;
+        finishedAt = (performance.now() - startedAt) / 1000;
+      }
+    }
+
+    // Camera
+    camTarget.set(p.x, p.y + 1.2, p.z);
+    const cosP = Math.cos(pitch);
+    desired.set(Math.sin(yaw) * cosP, Math.sin(pitch), Math.cos(yaw) * cosP).multiplyScalar(dist);
+    desired.add(camTarget);
+    desired.y = Math.max(desired.y, 1.5);
+    // Pull the camera in toward the target if terrain is in the way.
+    for (let k = 1; k <= 12; k++) {
+      const f = k / 12;
+      const sx = camTarget.x + (desired.x - camTarget.x) * f;
+      const sy = camTarget.y + (desired.y - camTarget.y) * f;
+      const sz = camTarget.z + (desired.z - camTarget.z) * f;
+      if (sy < world.heightAt(sx, sz) + 0.6) {
+        desired.set(camTarget.x + (desired.x - camTarget.x) * Math.max(0.15, f - 0.08),
+                    camTarget.y + (desired.y - camTarget.y) * Math.max(0.15, f - 0.08),
+                    camTarget.z + (desired.z - camTarget.z) * Math.max(0.15, f - 0.08));
+        break;
+      }
+    }
+    camera.position.lerp(desired, 1 - Math.exp(-dt * 8));
+    camera.lookAt(camTarget);
+
+    sun.target.position.copy(camTarget);
+    sun.position.set(camTarget.x + 30, 50, camTarget.z + 20);
+
+    world.update(t, dt);
+    hud();
+  }
+
+  let raf = 0;
+  const frame = () => {
+    const now = performance.now();
+    const dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+    elapsed += dt;
+    update(dt);
+    renderer.render(scene, camera);
+    raf = requestAnimationFrame(frame);
+  };
+
+  camera.position.copy(world.spawn).add(new THREE.Vector3(0, 4, dist));
+  if (import.meta.env.DEV) window.__debug = { world, hero, setDist(v) { dist = v; }, get collected() { return collected; } };
+  running = true;
+  frame();
+
+  game = {
+    stop() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('resize', onResize);
+      renderer.domElement.remove();
+      world.dispose();
+      renderer.dispose();
+    },
+  };
+}
+
+function stopGame() {
+  if (game) game.stop();
+  game = null;
+  running = false;
+}
