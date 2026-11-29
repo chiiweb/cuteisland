@@ -75,8 +75,18 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   waterGeo.setAttribute('color', new THREE.BufferAttribute(wc, 3));
   const water = new THREE.Mesh(
     waterGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.92 })
+    new THREE.MeshPhysicalMaterial({
+      vertexColors: true,
+      roughness: 0.12,
+      metalness: 0.08,
+      clearcoat: 1,
+      clearcoatRoughness: 0.08,
+      reflectivity: 0.8,
+      transparent: false,
+    })
   );
+  water.position.y = -0.04;
+  water.receiveShadow = true;
   group.add(water);
 
   // ---------- Scenery ----------
