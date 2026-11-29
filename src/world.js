@@ -16,9 +16,9 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
   const islands = [
-    { x: 108, z: 5, radius: 34, height: 7.2, name: 'sunny isle', grass: 0x9bdc72, sand: 0xffe3a0, rock: 0xd5b17d, tree: 0xffd36e },
-    { x: -101, z: -52, radius: 31, height: 6.5, name: 'flower isle', grass: 0xa5df9a, sand: 0xffc9dd, rock: 0xc6b4c9, tree: 0xffa6cf },
-    { x: 8, z: 126, radius: 36, height: 8.0, name: 'cloud isle', grass: 0xb8d9ef, sand: 0xe9f2ff, rock: 0xaebed3, tree: 0xc6dcff },
+    { x: 108, z: 5, radius: 43, height: 8.2, name: 'sunny isle', grass: 0x9bdc72, sand: 0xffe3a0, rock: 0xd5b17d, tree: 0xffd36e },
+    { x: -101, z: -52, radius: 40, height: 7.5, name: 'flower isle', grass: 0xa5df9a, sand: 0xffc9dd, rock: 0xc6b4c9, tree: 0xffa6cf },
+    { x: 8, z: 126, radius: 45, height: 9.0, name: 'cloud isle', grass: 0xb8d9ef, sand: 0xe9f2ff, rock: 0xaebed3, tree: 0xc6dcff },
   ];
   const bridges = [
     { ax: 48, az: 0, bx: 86, bz: 3 },
@@ -125,6 +125,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   const houseMats = [0xffd1dc, 0xc8e7ff, 0xfff0b3].map(toon);
   const roofMat = toon(0xf08a8a);
   const doorMat = toon(0x7a5a46);
+  const caveMat = toon(0x59677b);
+  const caveInner = toon(0x253e59);
 
   const makeTree = (s) => {
     const g = new THREE.Group();
@@ -195,11 +197,12 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   const chimneyMat = toon(0xb7847a);
   const makeHouse = (mat) => {
     const g = new THREE.Group();
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 2.2), mat);
-    walls.position.y = 0.8;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.2, 4), roofMat);
-    roof.position.y = 2.2;
-    roof.rotation.y = Math.PI / 4;
+    const walls = new THREE.Mesh(new THREE.SphereGeometry(1.25, 12, 10), mat);
+    walls.scale.set(1.2, 0.82, 1.05);
+    walls.position.y = 0.85;
+    const roof = new THREE.Mesh(new THREE.SphereGeometry(1.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), roofMat);
+    roof.scale.set(1.2, 0.78, 1.05);
+    roof.position.y = 1.35;
     roof.scale.set(1.15, 1, 1);
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.05), doorMat);
     door.position.set(0, 0.45, 1.13);
@@ -209,12 +212,34 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     win2.position.x = -0.6;
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.14), boxMat);
     box.position.set(0.6, 0.78, 1.2);
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.8, 0.3), chimneyMat);
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.8, 8), chimneyMat);
     chimney.position.set(0.55, 2.4, -0.4);
     walls.castShadow = roof.castShadow = chimney.castShadow = true;
     g.add(walls, roof, door, win, win2, box, chimney);
     return g;
   };
+
+  // Each destination gets a discoverable cave entrance, boulders and a little grove.
+  for (const island of islands) {
+    const baseY = localHeight(0, 0, island.radius, island.height);
+    const cave = new THREE.Group();
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.72, 8, 18, Math.PI), caveMat);
+    arch.rotation.z = Math.PI;
+    arch.position.y = 2.1;
+    const darkness = new THREE.Mesh(new THREE.CircleGeometry(2.0, 18), caveInner);
+    darkness.position.set(0, 1.65, -0.12);
+    cave.add(arch, darkness);
+    cave.position.set(island.x + island.radius * 0.52, Math.max(0.5, baseY - 1.8), island.z - 2);
+    cave.rotation.y = -0.55;
+    group.add(cave);
+    for (let k = 0; k < 9; k++) {
+      const boulder = makeRock();
+      const a = k * Math.PI * 2 / 9;
+      boulder.position.set(island.x + Math.cos(a) * island.radius * 0.66, 0.25, island.z + Math.sin(a) * island.radius * 0.66);
+      boulder.scale.multiplyScalar(1.2 + rand() * 1.7);
+      group.add(boulder);
+    }
+  }
 
   const placed = [];
   for (let i = 0, n = 0; n < trees && i < trees * 4; i++) {
@@ -366,6 +391,47 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
 
   // Small colorful fish schools swim close to the surface so they can be spotted from the islands.
   const fishSchools = [];
+  // Underwater scenery: a broken ship, coral gardens, boulders and drifting bubble columns.
+  const underwaterDecor = new THREE.Group();
+  const wreckWood = toon(0x805b49), wreckTrim = toon(0xc89b69);
+  const wreck = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(13, 2.4, 4.2), wreckWood);
+  hull.position.y = -5.8; hull.rotation.z = -0.16; wreck.add(hull);
+  for (let i = 0; i < 7; i++) {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.22, 4.6 + rand() * 2, 0.24), wreckTrim);
+    plank.position.set(-4.5 + i * 1.5, -3.2, (rand() - .5) * 2.8);
+    plank.rotation.z = (rand() - .5) * .35;
+    wreck.add(plank);
+  }
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,9,8), wreckTrim);
+  mast.position.set(-1,-1.2,0); mast.rotation.z=.22; wreck.add(mast);
+  wreck.position.set(24,-2,-24); wreck.rotation.y=.65; underwaterDecor.add(wreck);
+  const coralMats=[toon(0xff8bb5),toon(0xffc66e),toon(0x9e9bff),toon(0x68d7c0)];
+  for(let i=0;i<46;i++){
+    const coral=new THREE.Group(), mat=coralMats[i%coralMats.length];
+    for(let b=0;b<3+Math.floor(rand()*3);b++){
+      const branch=new THREE.Mesh(new THREE.CylinderGeometry(.08,.18,.9+rand()*1.5,6),mat);
+      branch.position.set((rand()-.5)*.8,.5+rand()*.45,(rand()-.5)*.8);
+      branch.rotation.z=(rand()-.5)*.8; coral.add(branch);
+    }
+    coral.position.set((rand()-.5)*150,-6+(rand()-.5)*1.5,(rand()-.5)*150);
+    underwaterDecor.add(coral);
+  }
+  for(let i=0;i<34;i++){
+    const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1.1+rand()*1.8,1),toon(0x607f91));
+    rock.position.set((rand()-.5)*170,-7+rand()*2,(rand()-.5)*170);
+    rock.scale.y=.65; underwaterDecor.add(rock);
+  }
+  const bubbles=[];
+  const bubbleMat=new THREE.MeshBasicMaterial({color:0xc9f7ff,transparent:true,opacity:.58});
+  const bubbleGeo=new THREE.SphereGeometry(.12,8,6);
+  for(let i=0;i<65;i++){
+    const bubble=new THREE.Mesh(bubbleGeo,bubbleMat);
+    bubble.userData={phase:rand()*Math.PI*2,speed:.6+rand()*1.2,baseY:-8-rand()*7};
+    bubble.position.set((rand()-.5)*120,bubble.userData.baseY,(rand()-.5)*120);
+    bubbles.push(bubble); underwaterDecor.add(bubble);
+  }
+  group.add(underwaterDecor);
   const fishColors = [0xff9fb8, 0xffd66e, 0x83d7d1, 0xb7a6f6, 0xffffff];
   const fishBodyGeo = new THREE.SphereGeometry(0.42, 12, 8);
   const fishTailGeo = new THREE.ConeGeometry(0.22, 0.42, 4);
@@ -387,7 +453,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
       fish.position.set((rand() - 0.5) * 5, (rand() - 0.5) * 0.18, (rand() - 0.5) * 3);
       school.add(fish);
     }
-    school.position.set((rand() - 0.5) * 210, 0.28 + rand() * 0.12, (rand() - 0.5) * 210);
+    school.position.set((rand() - 0.5) * 210, -3.2 - rand() * 3.5, (rand() - 0.5) * 210);
     school.userData = { phase: rand() * Math.PI * 2, speed: 1.2 + rand() * 1.1, radius: 5 + rand() * 9, homeX: school.position.x, homeZ: school.position.z };
     fishSchools.push(school);
     group.add(school);
@@ -425,6 +491,11 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
         fish.children[1].rotation.y = Math.sin(t * 9 + i) * 0.28;
       });
     }
+    for (const bubble of bubbles) {
+      const d=bubble.userData;
+      bubble.position.y=d.baseY+((t*d.speed+ d.phase)%10);
+      bubble.position.x += Math.sin(t*1.3+d.phase)*dt*.12;
+    }
     for (const s of stars) {
       if (s.taken) continue;
       s.mesh.position.y = s.home.y + Math.sin(t * 2 + s.home.x) * 0.25;
@@ -439,6 +510,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     fishBodyGeo.dispose();
     fishTailGeo.dispose();
     fishEyeGeo.dispose();
+    bubbleGeo.dispose();
   }
 
   return { group, heightAt, spawn, stars, update, dispose };
