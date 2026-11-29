@@ -46,7 +46,7 @@ function playSfx(kind = 'tap') {
 
 // ---------- Quality presets ----------
 const QUALITY = {
-  high: { pixelRatio: 2, shadowSize: 2048, trees: 320, stars: 14, antialias: true },
+  high: { pixelRatio: 2, shadowSize: 4096, trees: 520, stars: 14, antialias: true },
   medium: { pixelRatio: 1.25, shadowSize: 1024, trees: 200, stars: 12, antialias: true },
   low: { pixelRatio: 1, shadowSize: 512, trees: 110, stars: 10, antialias: false },
 };
@@ -132,9 +132,11 @@ async function startGame({ quality, mode, character }) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.physicallyCorrectLights = true;
+  renderer.setClearColor(0x9bdcf8, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.28;
   app.appendChild(renderer.domElement);
 
   const SKY = 0x9bdcf8;
@@ -144,11 +146,16 @@ async function startGame({ quality, mode, character }) {
 
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
 
-  scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x8cae72, 2.0));
+  scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x718b57, 1.65));
+  const fillLight = new THREE.DirectionalLight(0xc9e8ff, 0.65);
+  fillLight.position.set(-35, 22, -30);
+  scene.add(fillLight);
   const sun = new THREE.DirectionalLight(0xfff4df, 2.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
-  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 });
+  Object.assign(sun.shadow.camera, { left: -75, right: 75, top: 75, bottom: -75, near: 1, far: 190 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.radius = 5;
   sun.shadow.bias = -0.0006;
   scene.add(sun, sun.target);
 
@@ -159,7 +166,7 @@ async function startGame({ quality, mode, character }) {
 
   const swimming = mode === 'swim';
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
-  hero.root.position.copy(swimming ? new THREE.Vector3(48, 0.35, 0) : world.spawn);
+  hero.root.position.copy(swimming ? new THREE.Vector3(0, 0.35, 0) : world.spawn);
   scene.add(hero.root);
   hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
 
@@ -179,7 +186,9 @@ async function startGame({ quality, mode, character }) {
   const onKeyUp = (e) => keys.delete(e.code);
   const onBlur = () => keys.clear();
   const onDown = (e) => {
-    // Mouse drag or a right-side touch drag rotates the camera. The left side is reserved for the joystick.
+    if (e.pointerType === 'mouse' && !document.pointerLockElement) {
+      renderer.domElement.requestPointerLock?.();
+    }
     if (e.pointerType === 'touch' && e.clientX < window.innerWidth * 0.42) return;
     dragging = true;
     lx = e.clientX;
@@ -188,9 +197,14 @@ async function startGame({ quality, mode, character }) {
   };
   const onUp = () => (dragging = false);
   const onMove = (e) => {
+    if (document.pointerLockElement === renderer.domElement) {
+      yaw -= (e.movementX || 0) * 0.0025;
+      pitch = THREE.MathUtils.clamp(pitch + (e.movementY || 0) * 0.002, 0.12, 1.15);
+      return;
+    }
     if (!dragging) return;
     yaw -= (e.clientX - lx) * 0.005;
-    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - ly) * 0.004, 0.15, 1.2);
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - ly) * 0.004, 0.12, 1.15);
     lx = e.clientX;
     ly = e.clientY;
   };
@@ -251,13 +265,15 @@ async function startGame({ quality, mode, character }) {
     try { movePad.setPointerCapture(e.pointerId); } catch {}
     updateJoystick(e);
   });
-  movePad.addEventListener('pointermove', (e) => {
+  const joystickMoveHandler = (e) => {
     if (e.pointerId === joystickPointer) updateJoystick(e);
-  });
-  movePad.addEventListener('pointerup', (e) => {
+  };
+  const joystickUpHandler = (e) => {
     if (e.pointerId === joystickPointer) resetJoystick();
-  });
-  movePad.addEventListener('pointercancel', resetJoystick);
+  };
+  window.addEventListener('pointermove', joystickMoveHandler);
+  window.addEventListener('pointerup', joystickUpHandler);
+  window.addEventListener('pointercancel', resetJoystick);
   jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpPressed = true; });
   jumpButton.addEventListener('pointerup', () => { jumpPressed = false; });
   jumpButton.addEventListener('pointercancel', () => { jumpPressed = false; });
@@ -265,7 +281,7 @@ async function startGame({ quality, mode, character }) {
   // State
   const GRAVITY = -24;
   const JUMP = 9;
-  const SPEED = swimming ? 5.2 : 6;
+  const SPEED = swimming ? 8.5 : 6;
   let dist = 9;
   const vel = new THREE.Vector3();
   let grounded = true;
@@ -282,13 +298,14 @@ async function startGame({ quality, mode, character }) {
   let elapsed = 0;
 
   function hud() {
+    const lockHint = document.pointerLockElement === renderer.domElement ? ' · mouse locked (Esc to unlock)' : ' · click game to lock mouse';
     if (swimming) {
-      statusEl.textContent = 'Swimming · Fish Hachiware';
+      statusEl.textContent = 'Swimming · Fish Hachiware' + lockHint;
     } else if (mode === 'stars') {
       const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
       statusEl.textContent = `Stars ${collected} / ${world.stars.length}   Time ${secs.toFixed(1)}s`;
     } else {
-      statusEl.textContent = `Explore mode · ${CHARACTERS[character].label} · ${quality} quality`;
+      statusEl.textContent = `Explore mode · ${CHARACTERS[character].label} · ${quality} quality` + lockHint;
     }
   }
   let finishedAt = 0;
@@ -328,8 +345,8 @@ async function startGame({ quality, mode, character }) {
     }
 
     if (swimming) {
-      p.y = 0.35 + Math.sin(t * 2.4) * 0.12;
-      grounded = false;
+      p.y = 0.3 + Math.sin(t * 2.4) * 0.12;
+      grounded = true;
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
     } else {
       if ((keys.has('Space') || jumpPressed) && grounded) {
@@ -352,8 +369,8 @@ async function startGame({ quality, mode, character }) {
     // Character animation
     hero.root.rotation.y = facing;
     if (swimming) hero.root.rotation.z = moving ? Math.sin(t * 7) * 0.06 : Math.sin(t * 2) * 0.025;
-    if (moving && grounded) walkT += dt * (sprinting ? 17 : 10);
-    const stride = moving && grounded ? Math.sin(walkT) : 0;
+    if (moving && (grounded || swimming)) walkT += dt * (swimming ? 13 : sprinting ? 17 : 10);
+    const stride = moving && (grounded || swimming) ? Math.sin(walkT) : 0;
     if (sprinting && moving && grounded && elapsed - lastRunSound > 0.34) {
       playSfx('run');
       lastRunSound = elapsed;
@@ -363,8 +380,10 @@ async function startGame({ quality, mode, character }) {
     if (hero.arms[0]) hero.arms[0].rotation.x = stride * 0.6;
     if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
     if (hero.armBones?.length) hero.armBones.forEach((bone, i) => {
-      const side = /left|l_/i.test(bone.name) ? -1 : 1;
-      bone.rotation.x = (hero.armRest?.get(bone) ?? 0) + Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (sprinting ? 0.42 : 0.25) : 0.035) * side;
+      bone.rotation.x = (hero.armRest?.get(bone) ?? 0) + Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (swimming ? 0.5 : sprinting ? 0.55 : 0.34) : 0.025);
+    });
+    if (hero.legBones?.length) hero.legBones.forEach((bone, i) => {
+      bone.rotation.x = (hero.legRest?.get(bone) ?? 0) + Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (swimming ? 0.3 : sprinting ? 0.58 : 0.38) : 0.02);
     });
     if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
     if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
@@ -409,7 +428,7 @@ async function startGame({ quality, mode, character }) {
     camera.lookAt(camTarget);
 
     sun.target.position.copy(camTarget);
-    sun.position.set(camTarget.x + 30, 50, camTarget.z + 20);
+    sun.position.set(camTarget.x + 30, 55, camTarget.z + 20);
 
     world.update(t, dt);
     hud();
@@ -426,7 +445,7 @@ async function startGame({ quality, mode, character }) {
     raf = requestAnimationFrame(frame);
   };
 
-  camera.position.copy(world.spawn).add(new THREE.Vector3(0, 4, dist));
+  camera.position.copy(hero.root.position).add(new THREE.Vector3(0, 4, dist));
   if (import.meta.env.DEV) window.__debug = { world, hero, setDist(v) { dist = v; }, get collected() { return collected; } };
   running = true;
   frame();
@@ -443,6 +462,9 @@ async function startGame({ quality, mode, character }) {
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('wheel', onWheel);
       touchControls.remove();
+      window.removeEventListener('pointermove', joystickMoveHandler);
+      window.removeEventListener('pointerup', joystickUpHandler);
+      document.exitPointerLock?.();
       renderer.domElement.remove();
       world.dispose();
       renderer.dispose();
