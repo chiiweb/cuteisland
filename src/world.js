@@ -368,6 +368,83 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
   }
   for (const island of islands) addIslandTerrain(island);
 
+  // ---------- Sea foam and visible ocean currents ----------
+  // Soft whitewater traces the island edges, with long curling current lines offshore.
+  const foamGroup = new THREE.Group();
+  const foamMaterials = [
+    new THREE.MeshBasicMaterial({ color: 0xf4ffff, transparent: true, opacity: 0.82, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0xbdf7f2, transparent: true, opacity: 0.58, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false }),
+  ];
+  const foamCurves = [];
+  const foamCenters = [{ x: 0, z: 0, radius: 62 }, ...islands.map((i) => ({ x: i.x, z: i.z, radius: i.radius }))];
+  for (const shore of foamCenters) {
+    const shoreRadius = shore.radius * 0.89;
+    for (let band = 0; band < 3; band++) {
+      const points = [];
+      const steps = 120;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const ripple = Math.sin(a * 9 + band * 2.1) * 0.7 + Math.sin(a * 17 - band) * 0.28;
+        const radius = shoreRadius + band * 1.15 + ripple;
+        points.push(new THREE.Vector3(
+          shore.x + Math.cos(a) * radius,
+          0.075 + band * 0.012 + Math.sin(a * 5 + band) * 0.018,
+          shore.z + Math.sin(a) * radius
+        ));
+      }
+      const curve = new THREE.CatmullRomCurve3(points, true, 'catmullrom', 0.22);
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 240, band === 0 ? 0.19 : 0.11, 5, true), foamMaterials[band]);
+      mesh.renderOrder = 3;
+      foamGroup.add(mesh);
+      foamCurves.push({ mesh, phase: band * 1.7 + shore.x * 0.01 });
+    }
+    // scattered rounded foam clusters break up the perfect ring and resemble surf wash
+    for (let i = 0; i < 34; i++) {
+      const a = rand() * Math.PI * 2;
+      const radius = shoreRadius + (rand() - 0.5) * 4.2;
+      const blob = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32 + rand() * 0.68, 8, 6),
+        foamMaterials[i % foamMaterials.length]
+      );
+      blob.scale.y = 0.12;
+      blob.position.set(shore.x + Math.cos(a) * radius, 0.1, shore.z + Math.sin(a) * radius);
+      blob.rotation.y = rand() * Math.PI * 2;
+      foamGroup.add(blob);
+      foamCurves.push({ mesh: blob, phase: rand() * Math.PI * 2, blob: true });
+    }
+  }
+
+  // Curled current trails form broad, looping ribbons across the open water.
+  const currentMaterial = new THREE.MeshBasicMaterial({
+    color: 0xd8fffb, transparent: true, opacity: 0.34, depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const currentTrails = [];
+  for (let i = 0; i < 9; i++) {
+    const cx = (rand() - 0.5) * 260;
+    const cz = (rand() - 0.5) * 260;
+    const points = [];
+    const direction = rand() * Math.PI * 2;
+    const length = 18 + rand() * 28;
+    for (let j = 0; j <= 32; j++) {
+      const u = j / 32;
+      const bend = Math.sin(u * Math.PI * 2 + i) * (3 + i % 4);
+      points.push(new THREE.Vector3(
+        cx + Math.cos(direction) * (u - 0.5) * length + Math.cos(direction + Math.PI / 2) * bend,
+        0.11 + Math.sin(u * Math.PI * 5 + i) * 0.025,
+        cz + Math.sin(direction) * (u - 0.5) * length + Math.sin(direction + Math.PI / 2) * bend
+      ));
+    }
+    const curve = new THREE.CatmullRomCurve3(points);
+    const ribbon = new THREE.Mesh(new THREE.TubeGeometry(curve, 80, 0.16 + rand() * 0.13, 5, false), currentMaterial);
+    ribbon.renderOrder = 3;
+    foamGroup.add(ribbon);
+    currentTrails.push({ mesh: ribbon, phase: rand() * Math.PI * 2, homeX: cx, homeZ: cz });
+  }
+  group.add(foamGroup);
+
+
   const bridgeMat = new THREE.MeshStandardMaterial({ color: 0xb98555, roughness: 0.86 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0xe8c79a, roughness: 0.8 });
   for (const bridge of bridges) {
@@ -476,6 +553,16 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     pa.needsUpdate = true;
     waterGeo.computeVertexNormals();
 
+    for (const item of foamCurves) {
+      const pulse = 0.88 + Math.sin(t * 1.7 + item.phase) * 0.12;
+      if (item.blob) item.mesh.scale.x = (0.32 + 0.68 * pulse) * (item.mesh.userData.baseScale || 1);
+      item.mesh.material.opacity = (item.blob ? 0.42 : 0.82) * pulse;
+    }
+    for (const trail of currentTrails) {
+      trail.mesh.position.x = Math.sin(t * 0.12 + trail.phase) * 1.8;
+      trail.mesh.position.z = Math.cos(t * 0.1 + trail.phase) * 1.8;
+      trail.mesh.material.opacity = 0.22 + (Math.sin(t * 1.1 + trail.phase) + 1) * 0.07;
+    }
     for (const cl of clouds) {
       cl.position.x += dt * 1.5;
       if (cl.position.x > 200) cl.position.x = -200;
@@ -511,6 +598,9 @@ export function buildWorld(scene, { trees = 300, starCount = 0 } = {}) {
     fishTailGeo.dispose();
     fishEyeGeo.dispose();
     bubbleGeo.dispose();
+    foamGroup.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    foamMaterials.forEach((m) => m.dispose());
+    currentMaterial.dispose();
   }
 
   return { group, heightAt, spawn, stars, update, dispose };
