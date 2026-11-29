@@ -142,8 +142,8 @@ async function startGame({ quality, mode, character }) {
 
   const SKY = 0x9bdcf8;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 95, 220);
+  scene.background = new THREE.Color(swimming ? 0x07547c : SKY);
+  scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 7 : 95, swimming ? 48 : 220);
 
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
 
@@ -167,7 +167,7 @@ async function startGame({ quality, mode, character }) {
 
   const swimming = mode === 'swim';
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
-  hero.root.position.copy(swimming ? new THREE.Vector3(0, 0.35, 0) : world.spawn);
+  hero.root.position.copy(swimming ? new THREE.Vector3(0, -4.2, 0) : world.spawn);
   scene.add(hero.root);
   hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
 
@@ -175,6 +175,9 @@ async function startGame({ quality, mode, character }) {
   const keys = new Set();
   const touchMove = { x: 0, y: 0 };
   let jumpPressed = false;
+  let dashPressed = false;
+  let dashCooldown = 0;
+  let dashTime = 0;
   let yaw = 0;
   let pitch = 0.42;
   let dragging = false;
@@ -182,7 +185,7 @@ async function startGame({ quality, mode, character }) {
   let ly = 0;
   const onKeyDown = (e) => {
     keys.add(e.code);
-    if (e.code === 'Space') e.preventDefault();
+    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
   };
   const onKeyUp = (e) => keys.delete(e.code);
   const onBlur = () => keys.clear();
@@ -233,11 +236,13 @@ async function startGame({ quality, mode, character }) {
   if (swimming) touchControls.classList.add('swimming-controls');
   touchControls.innerHTML = `
     <div id="move-pad" aria-label="movement joystick"><div id="move-knob"></div></div>
-    <button id="jump-button" type="button">jump</button>`;
+    <button id="jump-button" type="button">jump</button>
+    <button id="dash-button" type="button">dash</button>`;
   app.appendChild(touchControls);
   const movePad = touchControls.querySelector('#move-pad');
   const moveKnob = touchControls.querySelector('#move-knob');
   const jumpButton = touchControls.querySelector('#jump-button');
+  const dashButton = touchControls.querySelector('#dash-button');
   let joystickPointer = null;
   const updateJoystick = (e) => {
     const rect = movePad.getBoundingClientRect();
@@ -282,11 +287,14 @@ async function startGame({ quality, mode, character }) {
   });
   jumpButton.addEventListener('pointerup', () => { jumpPressed = false; });
   jumpButton.addEventListener('pointercancel', () => { jumpPressed = false; });
+  dashButton.addEventListener('pointerdown', (e) => { e.preventDefault(); dashPressed = true; });
+  dashButton.addEventListener('pointerup', () => { dashPressed = false; });
+  dashButton.addEventListener('pointercancel', () => { dashPressed = false; });
 
   // State
   const GRAVITY = -24;
   const JUMP = 9;
-  const SPEED = swimming ? 8.5 : 6;
+  const SPEED = swimming ? 7.2 : 6;
   let dist = 9;
   const vel = new THREE.Vector3();
   let grounded = true;
@@ -305,7 +313,7 @@ async function startGame({ quality, mode, character }) {
   function hud() {
     const lockHint = document.pointerLockElement === renderer.domElement ? ' · mouse locked (Esc to unlock)' : ' · click game to lock mouse';
     if (swimming) {
-      statusEl.textContent = 'Swimming · Fish Hachiware' + lockHint;
+      statusEl.textContent = `underwater expedition · dash ${dashCooldown > 0 ? dashCooldown.toFixed(1) + 's' : 'ready'} · shift / dash button`;
     } else if (mode === 'stars') {
       const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
       statusEl.textContent = `Stars ${collected} / ${world.stars.length}   Time ${secs.toFixed(1)}s`;
@@ -334,9 +342,17 @@ async function startGame({ quality, mode, character }) {
     const p = hero.root.position;
     const sprinting = !swimming && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
     const moveSpeed = swimming ? SPEED : SPEED * (sprinting ? 1.75 : 1);
+    dashCooldown = Math.max(0, dashCooldown - dt);
+    dashTime = Math.max(0, dashTime - dt);
+    if (swimming && (dashPressed || keys.has('ShiftLeft') || keys.has('ShiftRight')) && dashCooldown <= 0) {
+      dashTime = 0.32;
+      dashCooldown = 1.05;
+      playSfx('run');
+    }
     if (moving) {
-      const nx = p.x + dir.x * moveSpeed * dt;
-      const nz = p.z + dir.z * moveSpeed * dt;
+      const burst = swimming && dashTime > 0 ? 2.65 : 1;
+      const nx = p.x + dir.x * moveSpeed * burst * dt;
+      const nz = p.z + dir.z * moveSpeed * burst * dt;
       if (swimming) {
         p.x = THREE.MathUtils.clamp(nx, -220, 220);
         p.z = THREE.MathUtils.clamp(nz, -220, 220);
@@ -350,7 +366,7 @@ async function startGame({ quality, mode, character }) {
     }
 
     if (swimming) {
-      p.y = 0.3 + Math.sin(t * 2.4) * 0.12;
+      p.y = -4.2 + Math.sin(t * 2.4) * 0.18;
       grounded = true;
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
     } else {
@@ -411,11 +427,11 @@ async function startGame({ quality, mode, character }) {
     }
 
     // Camera
-    camTarget.set(p.x, p.y + (swimming ? 0.65 : 1.2), p.z);
+    camTarget.set(p.x, p.y + (swimming ? 0.15 : 1.2), p.z);
     const cosP = Math.cos(pitch);
     desired.set(Math.sin(yaw) * cosP, Math.sin(pitch), Math.cos(yaw) * cosP).multiplyScalar(dist);
     desired.add(camTarget);
-    desired.y = Math.max(desired.y, 1.5);
+    if (!swimming) desired.y = Math.max(desired.y, 1.5);
     // Pull the camera in toward the target if terrain is in the way.
     for (let k = 1; k <= 12; k++) {
       const f = k / 12;
@@ -450,7 +466,7 @@ async function startGame({ quality, mode, character }) {
     raf = requestAnimationFrame(frame);
   };
 
-  camera.position.copy(hero.root.position).add(new THREE.Vector3(0, 4, dist));
+  camera.position.copy(hero.root.position).add(new THREE.Vector3(0, swimming ? 1.2 : 4, dist));
   if (import.meta.env.DEV) window.__debug = { world, hero, setDist(v) { dist = v; }, get collected() { return collected; } };
   running = true;
   frame();
