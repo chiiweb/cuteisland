@@ -192,3 +192,14 @@ html, body {
   .opt { min-width: 92px; padding: 9px 11px; }
   #hud { top: max(8px, env(safe-area-inset-top)); left: 8px; font-size: 12px; }
 }
+
+
+/* keep the virtual joystick comfortable on phones and tablets */
+#touch-controls { -webkit-user-select: none; user-select: none; }
+#move-pad, #jump-button { touch-action: none; }
+#move-pad { backdrop-filter: blur(3px); }
+#jump-button { box-shadow: 0 4px 0 rgba(75,53,65,.45); }
+#jump-button:active { box-shadow: 0 1px 0 rgba(75,53,65,.45); }
+@media (pointer: coarse), (max-width: 800px) {
+  #touch-controls { display: block; }
+}
