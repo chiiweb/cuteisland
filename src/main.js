@@ -45,6 +45,10 @@ function choose(group) {
 }
 
 // Menu buttons: one selected per group
+menuEl.addEventListener('pointerdown', () => {
+  if (menuMusic.paused && gameMusic.paused && swimMusic.paused) menuMusic.play().catch(() => {});
+}, { once: true });
+
 menuEl.querySelectorAll('.opt').forEach((btn) => {
   btn.addEventListener('click', () => {
     const group = btn.closest('[data-group]');
