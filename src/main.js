@@ -15,6 +15,14 @@ const menuEl = document.getElementById('menu');
 const hudEl = document.getElementById('hud');
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
+const characterPicker = document.getElementById('character-picker');
+const modeOptions = menuEl.querySelectorAll('[data-group="mode"] .opt');
+
+function syncCharacterPicker() {
+  const swimming = choose('mode') === 'swim';
+  characterPicker.hidden = swimming;
+  characterPicker.setAttribute('aria-hidden', String(swimming));
+}
 
 let running = false;
 let game = null;
@@ -31,10 +39,12 @@ menuEl.querySelectorAll('.opt').forEach((btn) => {
     btn.classList.add('on');
   });
 });
+modeOptions.forEach((btn) => btn.addEventListener('click', syncCharacterPicker));
 // Initialise defaults
 for (const [g, v] of Object.entries(DEFAULTS)) {
   menuEl.querySelector(`[data-group="${g}"] [data-value="${v}"]`)?.classList.add('on');
 }
+syncCharacterPicker();
 // Character preview labels
 menuEl.querySelectorAll('[data-group="character"] .opt').forEach((b) => {
   b.textContent = CHARACTERS[b.dataset.value].label;
@@ -48,7 +58,7 @@ menuEl.querySelector('#start').addEventListener('click', () => {
   hudEl.classList.remove('hidden');
   startGame({ quality: q, mode, character }).catch((err) => {
     console.error('Cuteisland failed to start:', err);
-    statusEl.textContent = `Could not start: ${err?.message ?? 'unknown error'}`;
+    statusEl.textContent = `could not start: ${err?.message ?? 'unknown error'}`;
     hudEl.classList.add('hidden');
     menuEl.classList.remove('hidden');
   });
@@ -72,19 +82,21 @@ async function startGame({ quality, mode, character }) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
   app.appendChild(renderer.domElement);
 
-  const SKY = 0xa6e0ff;
+  const SKY = 0x9bdcf8;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 80, 190);
+  scene.fog = new THREE.Fog(SKY, 95, 220);
 
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
 
-  scene.add(new THREE.HemisphereLight(0xeaf7ff, 0xa6d88a, 1.7));
-  const sun = new THREE.DirectionalLight(0xfff3dc, 2.1);
+  scene.add(new THREE.HemisphereLight(0xeaf7ff, 0x8cae72, 2.0));
+  const sun = new THREE.DirectionalLight(0xfff4df, 2.7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(Q.shadowSize, Q.shadowSize);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 });
