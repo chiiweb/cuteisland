@@ -28,15 +28,16 @@ function playSfx(kind = 'tap') {
       tap: [520, 760, 0.075], start: [420, 880, 0.16],
       jump: [300, 620, 0.13], land: [180, 120, 0.09],
       collect: [760, 1180, 0.18], run: [130, 95, 0.045],
+      bubble: [260, 680, 0.34], dash: [520, 115, 0.22], splash: [420, 170, 0.28],
     };
     const [from, to, duration] = presets[kind] || presets.tap;
     const osc = sfxContext.createOscillator();
     const gain = sfxContext.createGain();
-    osc.type = kind === 'run' ? 'triangle' : 'sine';
+    osc.type = kind === 'run' || kind === 'dash' ? 'triangle' : 'sine';
     osc.frequency.setValueAtTime(from, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(40, to), now + duration);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(kind === 'run' ? 0.035 : 0.09, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(kind === 'run' ? 0.035 : kind === 'bubble' ? 0.055 : 0.09, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain).connect(sfxContext.destination);
     osc.start(now);
@@ -141,6 +142,7 @@ async function startGame({ quality, mode, character }) {
   app.appendChild(renderer.domElement);
 
   const SKY = 0x9bdcf8;
+  const swimming = mode === 'swim';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(swimming ? 0x07547c : SKY);
   scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 7 : 95, swimming ? 48 : 220);
@@ -165,7 +167,6 @@ async function startGame({ quality, mode, character }) {
     starCount: 0,
   });
 
-  const swimming = mode === 'swim';
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
   hero.root.position.copy(swimming ? new THREE.Vector3(0, -4.2, 0) : world.spawn);
   scene.add(hero.root);
@@ -301,6 +302,8 @@ async function startGame({ quality, mode, character }) {
   let facing = 0;
   let walkT = 0;
   let lastRunSound = 0;
+  let lastBubbleSound = 0;
+  let lastWaterSound = 0;
   let wasGrounded = true;
   let collected = 0;
   let startedAt = performance.now();
@@ -325,6 +328,14 @@ async function startGame({ quality, mode, character }) {
 
   function update(dt) {
     const t = elapsed;
+    if (swimming && t - lastBubbleSound > 2.1 + Math.random() * 1.3) {
+      playSfx('bubble');
+      lastBubbleSound = t;
+    }
+    if (!swimming && t - lastWaterSound > 5.5) {
+      playSfx('splash');
+      lastWaterSound = t;
+    }
 
     if (keys.has('KeyQ')) yaw += dt * 1.8;
     if (keys.has('KeyE')) yaw -= dt * 1.8;
@@ -347,7 +358,7 @@ async function startGame({ quality, mode, character }) {
     if (swimming && (dashPressed || keys.has('ShiftLeft') || keys.has('ShiftRight')) && dashCooldown <= 0) {
       dashTime = 0.32;
       dashCooldown = 1.05;
-      playSfx('run');
+      playSfx('dash');
     }
     if (moving) {
       const burst = swimming && dashTime > 0 ? 2.65 : 1;
