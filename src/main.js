@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeCharacter, CHARACTERS } from './character.js';
+import { makeCharacter, makeFishCharacter, CHARACTERS } from './character.js';
 import { buildWorld } from './world.js';
 import './style.css';
 
@@ -10,7 +10,7 @@ const QUALITY = {
   low: { pixelRatio: 1, shadowSize: 512, trees: 110, stars: 10, antialias: false },
 };
 
-const DEFAULTS = { quality: 'high', mode: 'explore', character: 'mochi' };
+const DEFAULTS = { quality: 'high', mode: 'explore', character: 'chiikawa' };
 const menuEl = document.getElementById('menu');
 const hudEl = document.getElementById('hud');
 const statusEl = document.getElementById('status');
@@ -93,10 +93,11 @@ async function startGame({ quality, mode, character }) {
 
   const world = buildWorld(scene, {
     trees: Q.trees,
-    starCount: mode === 'stars' ? Q.stars : 0,
+    starCount: 0,
   });
 
-  const hero = await makeCharacter(character);
+  const swimming = mode === 'swim';
+  const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
   hero.root.position.copy(world.spawn);
   scene.add(hero.root);
   hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
@@ -153,6 +154,7 @@ async function startGame({ quality, mode, character }) {
   // Touch controls are created for phones and tablets; keyboard controls remain available.
   const touchControls = document.createElement('div');
   touchControls.id = 'touch-controls';
+  if (swimming) touchControls.classList.add('swimming-controls');
   touchControls.innerHTML = `
     <div id="move-pad" aria-label="movement joystick"><div id="move-knob"></div></div>
     <button id="jump-button" type="button">jump</button>`;
@@ -202,7 +204,7 @@ async function startGame({ quality, mode, character }) {
   // State
   const GRAVITY = -24;
   const JUMP = 9;
-  const SPEED = 6;
+  const SPEED = swimming ? 5.2 : 6;
   let dist = 9;
   const vel = new THREE.Vector3();
   let grounded = true;
@@ -217,7 +219,9 @@ async function startGame({ quality, mode, character }) {
   let elapsed = 0;
 
   function hud() {
-    if (mode === 'stars') {
+    if (swimming) {
+      statusEl.textContent = 'Swimming · Fish Hachiware';
+    } else if (mode === 'stars') {
       const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
       statusEl.textContent = `Stars ${collected} / ${world.stars.length}   Time ${secs.toFixed(1)}s`;
     } else {
@@ -246,31 +250,43 @@ async function startGame({ quality, mode, character }) {
     if (moving) {
       const nx = p.x + dir.x * SPEED * dt;
       const nz = p.z + dir.z * SPEED * dt;
-      if (world.heightAt(nx, p.z) > 0.2) p.x = nx;
-      if (world.heightAt(p.x, nz) > 0.2) p.z = nz;
+      if (swimming) {
+        p.x = THREE.MathUtils.clamp(nx, -105, 105);
+        p.z = THREE.MathUtils.clamp(nz, -105, 105);
+      } else {
+        if (world.heightAt(nx, p.z) > 0.2) p.x = nx;
+        if (world.heightAt(p.x, nz) > 0.2) p.z = nz;
+      }
       let dAng = Math.atan2(dir.x, dir.z) - facing;
       dAng = Math.atan2(Math.sin(dAng), Math.cos(dAng));
       facing += dAng * Math.min(1, dt * 12);
     }
 
-    if ((keys.has('Space') || jumpPressed) && grounded) {
-      vel.y = JUMP;
+    if (swimming) {
+      p.y = 0.35 + Math.sin(t * 2.4) * 0.12;
       grounded = false;
-    }
-    vel.y += GRAVITY * dt;
-    p.y += vel.y * dt;
-    const ground = Math.max(world.heightAt(p.x, p.z), 0);
-    if (p.y <= ground) {
-      p.y = ground;
-      vel.y = 0;
-      grounded = true;
+      hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
+    } else {
+      if ((keys.has('Space') || jumpPressed) && grounded) {
+        vel.y = JUMP;
+        grounded = false;
+      }
+      vel.y += GRAVITY * dt;
+      p.y += vel.y * dt;
+      const ground = Math.max(world.heightAt(p.x, p.z), 0);
+      if (p.y <= ground) {
+        p.y = ground;
+        vel.y = 0;
+        grounded = true;
+      }
     }
 
     // Character animation
     hero.root.rotation.y = facing;
+    if (swimming) hero.root.rotation.z = moving ? Math.sin(t * 7) * 0.06 : Math.sin(t * 2) * 0.025;
     if (moving && grounded) walkT += dt * 10;
     const stride = moving && grounded ? Math.sin(walkT) : 0;
-    hero.body.position.y = grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0;
+    hero.body.position.y = swimming ? 0 : (grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0);
     hero.body.scale.set(1, 1 + Math.sin(t * 2) * 0.02, 1);
     if (hero.arms[0]) hero.arms[0].rotation.x = stride * 0.6;
     if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
@@ -278,7 +294,7 @@ async function startGame({ quality, mode, character }) {
     if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
 
     // Star hunt
-    if (mode === 'stars' && !finished) {
+    if (!swimming && mode === 'stars' && !finished) {
       for (const s of world.stars) {
         if (s.taken) continue;
         if (s.mesh.position.distanceTo(p.clone().add(new THREE.Vector3(0, 0.8, 0))) < 1.2) {
@@ -294,7 +310,7 @@ async function startGame({ quality, mode, character }) {
     }
 
     // Camera
-    camTarget.set(p.x, p.y + 1.2, p.z);
+    camTarget.set(p.x, p.y + (swimming ? 0.65 : 1.2), p.z);
     const cosP = Math.cos(pitch);
     desired.set(Math.sin(yaw) * cosP, Math.sin(pitch), Math.cos(yaw) * cosP).multiplyScalar(dist);
     desired.add(camTarget);
@@ -350,6 +366,7 @@ async function startGame({ quality, mode, character }) {
       renderer.domElement.removeEventListener('pointermove', onMove);
       renderer.domElement.removeEventListener('wheel', onWheel);
       touchControls.remove();
+      hero.root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose(); } });
       renderer.domElement.remove();
       world.dispose();
       renderer.dispose();
