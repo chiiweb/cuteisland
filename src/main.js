@@ -115,6 +115,7 @@ menuEl.querySelector('#start').addEventListener('click', () => {
 // Pressing Esc returns to the menu
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && running) {
+    if (document.pointerLockElement) return;
     stopGame();
     menuEl.classList.remove('hidden');
     hudEl.classList.add('hidden');
@@ -274,7 +275,11 @@ async function startGame({ quality, mode, character }) {
   window.addEventListener('pointermove', joystickMoveHandler);
   window.addEventListener('pointerup', joystickUpHandler);
   window.addEventListener('pointercancel', resetJoystick);
-  jumpButton.addEventListener('pointerdown', (e) => { e.preventDefault(); jumpPressed = true; });
+  jumpButton.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    jumpPressed = true;
+    try { jumpButton.setPointerCapture(e.pointerId); } catch {}
+  });
   jumpButton.addEventListener('pointerup', () => { jumpPressed = false; });
   jumpButton.addEventListener('pointercancel', () => { jumpPressed = false; });
 
@@ -464,6 +469,7 @@ async function startGame({ quality, mode, character }) {
       touchControls.remove();
       window.removeEventListener('pointermove', joystickMoveHandler);
       window.removeEventListener('pointerup', joystickUpHandler);
+      window.removeEventListener('pointercancel', resetJoystick);
       document.exitPointerLock?.();
       renderer.domElement.remove();
       world.dispose();
