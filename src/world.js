@@ -574,6 +574,101 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   const fishSchools = [];
   // Underwater scenery: a broken ship, coral gardens, boulders and drifting bubble columns.
   const underwaterDecor = new THREE.Group();
+
+  // A broad, gently rolling seabed gives the offshore swim zone a real sense of place.
+  const seabedMat = new THREE.MeshToonMaterial({ color: 0x315d70, gradientMap: gradient });
+  const seabed = new THREE.Mesh(new THREE.CircleGeometry(104, 72), seabedMat);
+  seabed.rotation.x = -Math.PI / 2;
+  seabed.position.set(320, -15.5, 320);
+  seabed.scale.set(1.12, 1, 0.92);
+  underwaterDecor.add(seabed);
+  const sandPatchMat = new THREE.MeshToonMaterial({ color: 0x8c9c91, gradientMap: gradient });
+  for (let i = 0; i < 8; i++) {
+    const patch = new THREE.Mesh(new THREE.CircleGeometry(7 + rand() * 9, 24), sandPatchMat);
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(320 + (rand() - 0.5) * 120, -15.35, 320 + (rand() - 0.5) * 110);
+    patch.scale.set(1.4, 1, 0.72);
+    underwaterDecor.add(patch);
+  }
+
+  // Layered rock shelves and boulders frame the basin instead of leaving it as an empty square.
+  const reefRockMats = [0x456b7c, 0x547d88, 0x6b8790].map((c) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradient }));
+  for (let i = 0; i < 44; i++) {
+    const a = rand() * Math.PI * 2;
+    const radius = 48 + rand() * 55;
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2 + rand() * 4.2, 1), reefRockMats[i % reefRockMats.length]);
+    rock.position.set(320 + Math.cos(a) * radius, -13.5 + rand() * 2.5, 320 + Math.sin(a) * radius);
+    rock.scale.set(1.2 + rand(), 0.65 + rand() * 0.55, 1 + rand());
+    rock.rotation.set(rand() * 0.5, rand() * Math.PI, rand() * 0.35);
+    rock.castShadow = true;
+    underwaterDecor.add(rock);
+  }
+
+  // Tall swaying kelp and soft glowing anemones add height and color around Hachiware.
+  const kelp = [];
+  const kelpMats = [0x3b9b83, 0x58b69b, 0x79c6a6].map((c) =>
+    new THREE.MeshToonMaterial({ color: c, gradientMap: gradient, side: THREE.DoubleSide })
+  );
+  for (let i = 0; i < 38; i++) {
+    const plant = new THREE.Group();
+    const height = 3.5 + rand() * 5.5;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, height, 7), kelpMats[i % kelpMats.length]);
+    stem.position.y = height / 2;
+    plant.add(stem);
+    for (let leaf = 0; leaf < 5; leaf++) {
+      const blade = new THREE.Mesh(new THREE.SphereGeometry(0.58, 8, 6), kelpMats[(i + leaf) % kelpMats.length]);
+      blade.scale.set(0.38, 1.55, 0.12);
+      blade.position.set((leaf % 2 ? 1 : -1) * (0.35 + leaf * 0.12), height * (0.25 + leaf * 0.13), 0);
+      blade.rotation.z = (leaf % 2 ? -1 : 1) * (0.45 + leaf * 0.08);
+      plant.add(blade);
+    }
+    plant.position.set(320 + (rand() - 0.5) * 150, -15.2, 320 + (rand() - 0.5) * 145);
+    plant.userData = { phase: rand() * Math.PI * 2 };
+    kelp.push(plant);
+    underwaterDecor.add(plant);
+  }
+
+  const glowMats = [0xff8dbb, 0x9ce9e0, 0xc4a5ff].map((c) =>
+    new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.8, roughness: 0.4 })
+  );
+  for (let i = 0; i < 24; i++) {
+    const flower = new THREE.Group();
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glowMats[i % glowMats.length]);
+    center.scale.y = 0.7;
+    flower.add(center);
+    for (let p = 0; p < 6; p++) {
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), glowMats[i % glowMats.length]);
+      petal.scale.set(1, 0.45, 0.7);
+      petal.position.set(Math.cos(p * Math.PI / 3) * 0.38, 0, Math.sin(p * Math.PI / 3) * 0.38);
+      flower.add(petal);
+    }
+    flower.position.set(320 + (rand() - 0.5) * 130, -14.8, 320 + (rand() - 0.5) * 125);
+    underwaterDecor.add(flower);
+  }
+
+  // Broken columns and a little sunken shrine create a second exploration landmark.
+  const ruinMat = new THREE.MeshToonMaterial({ color: 0x7895a0, gradientMap: gradient });
+  for (let i = 0; i < 7; i++) {
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.82, 4 + rand() * 3, 10), ruinMat);
+    const a = i * Math.PI * 2 / 7;
+    column.position.set(320 + Math.cos(a) * 22, -12.8, 320 + Math.sin(a) * 22);
+    column.rotation.z = (rand() - 0.5) * 0.5;
+    column.rotation.x = (rand() - 0.5) * 0.5;
+    underwaterDecor.add(column);
+  }
+  const shrine = new THREE.Group();
+  const shrineBase = new THREE.Mesh(new THREE.BoxGeometry(8, 1, 6), ruinMat);
+  shrineBase.position.y = -13.7;
+  const shrineTop = new THREE.Mesh(new THREE.BoxGeometry(7, 0.8, 5), ruinMat);
+  shrineTop.position.y = -10.9;
+  shrine.add(shrineBase, shrineTop);
+  for (const x of [-2.7, 2.7]) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 2.6, 8), ruinMat);
+    pillar.position.set(x, -12.1, 0);
+    shrine.add(pillar);
+  }
+  shrine.position.set(355, 0, 345);
+  underwaterDecor.add(shrine);
   const wreckWood = toon(0x805b49), wreckTrim = toon(0xc89b69);
   const wreck = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.BoxGeometry(13, 2.4, 4.2), wreckWood);
@@ -696,6 +791,10 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
         fish.position.y = Math.sin(t * 4 + i) * 0.12;
         fish.children[1].rotation.y = Math.sin(t * 9 + i) * 0.28;
       });
+    }
+    for (const plant of kelp) {
+      plant.rotation.z = Math.sin(t * 1.1 + plant.userData.phase) * 0.12;
+      plant.rotation.x = Math.cos(t * 0.85 + plant.userData.phase) * 0.07;
     }
     for (const bubble of bubbles) {
       const d=bubble.userData;
