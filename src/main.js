@@ -364,7 +364,7 @@ async function startGame({ quality, mode, character }) {
     if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
     if (hero.armBones?.length) hero.armBones.forEach((bone, i) => {
       const side = /left|l_/i.test(bone.name) ? -1 : 1;
-      bone.rotation.x += Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (sprinting ? 0.42 : 0.25) : 0.035) * side;
+      bone.rotation.x = (hero.armRest?.get(bone) ?? 0) + Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (sprinting ? 0.42 : 0.25) : 0.035) * side;
     });
     if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
     if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
