@@ -203,3 +203,5 @@ html, body {
 @media (pointer: coarse), (max-width: 800px) {
   #touch-controls { display: block; }
 }
+
+#touch-controls.swimming-controls #jump-button { display: none; }
