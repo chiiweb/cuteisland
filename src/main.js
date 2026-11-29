@@ -164,11 +164,14 @@ async function startGame({ quality, mode, character }) {
 
   const world = buildWorld(scene, {
     trees: Q.trees,
-    starCount: 0,
+    starCount: mode === 'stars' ? 14 : 0,
+    mode,
   });
 
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
-  hero.root.position.copy(swimming ? new THREE.Vector3(0, -4.2, 0) : world.spawn);
+  // The swim expedition is a separate offshore zone, far beyond every island.
+  const swimSpawn = new THREE.Vector3(320, -6.2, 320);
+  hero.root.position.copy(swimming ? swimSpawn : world.spawn);
   scene.add(hero.root);
   hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
 
@@ -316,10 +319,12 @@ async function startGame({ quality, mode, character }) {
   function hud() {
     const lockHint = document.pointerLockElement === renderer.domElement ? ' · mouse locked (Esc to unlock)' : ' · click game to lock mouse';
     if (swimming) {
-      statusEl.textContent = `underwater expedition · dash ${dashCooldown > 0 ? dashCooldown.toFixed(1) + 's' : 'ready'} · shift / dash button`;
-    } else if (mode === 'stars') {
+      statusEl.textContent = `deep sea expedition · dash ${dashCooldown > 0 ? dashCooldown.toFixed(1) + 's' : 'ready'} · shift / dash button`;
+    } else if (mode === 'stars' || mode === 'shells' || mode === 'caves') {
       const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
-      statusEl.textContent = `Stars ${collected} / ${world.stars.length}   Time ${secs.toFixed(1)}s`;
+      const objectiveName = mode === 'stars' ? 'starlights' : mode === 'shells' ? 'sea shells' : 'cave crystals';
+      const total = mode === 'stars' ? world.stars.length : (world.objectives?.length || 0);
+      statusEl.textContent = `${objectiveName} ${collected} / ${total}   Time ${secs.toFixed(1)}s`;
     } else {
       statusEl.textContent = `Explore mode · ${CHARACTERS[character].label} · ${quality} quality` + lockHint;
     }
@@ -365,8 +370,8 @@ async function startGame({ quality, mode, character }) {
       const nx = p.x + dir.x * moveSpeed * burst * dt;
       const nz = p.z + dir.z * moveSpeed * burst * dt;
       if (swimming) {
-        p.x = THREE.MathUtils.clamp(nx, -220, 220);
-        p.z = THREE.MathUtils.clamp(nz, -220, 220);
+        p.x = THREE.MathUtils.clamp(nx, 235, 405);
+        p.z = THREE.MathUtils.clamp(nz, 235, 405);
       } else {
         if (world.heightAt(nx, p.z) > 0.2) p.x = nx;
         if (world.heightAt(p.x, nz) > 0.2) p.z = nz;
@@ -377,7 +382,7 @@ async function startGame({ quality, mode, character }) {
     }
 
     if (swimming) {
-      p.y = -4.2 + Math.sin(t * 2.4) * 0.18;
+      p.y = -6.2 + Math.sin(t * 2.4) * 0.18;
       grounded = true;
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
     } else {
@@ -420,20 +425,22 @@ async function startGame({ quality, mode, character }) {
     if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
     if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
 
-    // Star hunt
-    if (!swimming && mode === 'stars' && !finished) {
-      for (const s of world.stars) {
-        if (s.taken) continue;
-        if (s.mesh.position.distanceTo(p.clone().add(new THREE.Vector3(0, 0.8, 0))) < 1.2) {
-          s.taken = true;
-          s.mesh.visible = false;
+    // Each island minigame has its own collectible type and objective layout.
+    if (!swimming && ['stars', 'shells', 'caves'].includes(mode) && !finished) {
+      const targets = mode === 'stars' ? world.stars : (world.objectives || []);
+      for (const target of targets) {
+        if (target.taken) continue;
+        if (target.mesh.position.distanceTo(p.clone().add(new THREE.Vector3(0, 0.8, 0))) < 1.65) {
+          target.taken = true;
+          target.mesh.visible = false;
           collected++;
           playSfx('collect');
         }
       }
-      if (collected === world.stars.length) {
+      if (targets.length > 0 && collected === targets.length) {
         finished = true;
         finishedAt = (performance.now() - startedAt) / 1000;
+        playSfx('start');
       }
     }
 
@@ -478,6 +485,11 @@ async function startGame({ quality, mode, character }) {
   };
 
   camera.position.copy(hero.root.position).add(new THREE.Vector3(0, swimming ? 1.2 : 4, dist));
+  if (swimming) {
+    yaw = Math.PI;
+    pitch = 0.28;
+    dist = 10;
+  }
   if (import.meta.env.DEV) window.__debug = { world, hero, setDist(v) { dist = v; }, get collected() { return collected; } };
   running = true;
   frame();
