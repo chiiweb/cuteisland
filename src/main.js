@@ -171,7 +171,8 @@ async function startGame({ quality, mode, character }) {
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
   // The swim expedition is a separate offshore zone, far beyond every island.
   const swimSpawn = new THREE.Vector3(320, -6.2, 320);
-  hero.root.position.copy(swimming ? swimSpawn : world.spawn);
+  if (swimming) swimDepth = swimSpawn.y;
+  hero.root.position.copy(swimming ? swimSpawn : mode === 'caves' ? world.caveSpawn : world.spawn);
   scene.add(hero.root);
   hero.root.traverse((o) => o.isMesh && (o.castShadow = true));
 
@@ -190,7 +191,7 @@ async function startGame({ quality, mode, character }) {
   const onKeyDown = (e) => {
     if (e.code === 'Space' && !keys.has('Space')) jumpQueued = true;
     keys.add(e.code);
-    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
+    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'ControlLeft' || e.code === 'ControlRight') e.preventDefault();
   };
   const onKeyUp = (e) => keys.delete(e.code);
   const onBlur = () => keys.clear();
@@ -241,12 +242,14 @@ async function startGame({ quality, mode, character }) {
   if (swimming) touchControls.classList.add('swimming-controls');
   touchControls.innerHTML = `
     <div id="move-pad" aria-label="movement joystick"><div id="move-knob"></div></div>
-    <button id="jump-button" type="button">jump</button>
+    ${swimming ? '<div id="depth-controls"><button id="surface-button" type="button">up</button><button id="dive-button" type="button">dive</button></div>' : '<button id="jump-button" type="button">jump</button>'}
     <button id="dash-button" type="button">dash</button>`;
   app.appendChild(touchControls);
   const movePad = touchControls.querySelector('#move-pad');
   const moveKnob = touchControls.querySelector('#move-knob');
   const jumpButton = touchControls.querySelector('#jump-button');
+  const surfaceButton = touchControls.querySelector('#surface-button');
+  const diveButton = touchControls.querySelector('#dive-button');
   const dashButton = touchControls.querySelector('#dash-button');
   let joystickPointer = null;
   const updateJoystick = (e) => {
@@ -285,11 +288,26 @@ async function startGame({ quality, mode, character }) {
   window.addEventListener('pointermove', joystickMoveHandler);
   window.addEventListener('pointerup', joystickUpHandler);
   window.addEventListener('pointercancel', resetJoystick);
-  jumpButton.addEventListener('pointerdown', (e) => {
+  if (jumpButton) jumpButton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     jumpQueued = true;
     try { jumpButton.setPointerCapture(e.pointerId); } catch {}
   });
+  const depthPointers = new Set();
+  const bindDepthButton = (button, direction) => {
+    if (!button) return;
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      depthPointers.add(e.pointerId + ':' + direction);
+      try { button.setPointerCapture(e.pointerId); } catch {}
+    });
+    const release = (e) => depthPointers.delete(e.pointerId + ':' + direction);
+    button.addEventListener('pointerup', release);
+    button.addEventListener('pointercancel', release);
+    button.addEventListener('lostpointercapture', release);
+  };
+  bindDepthButton(surfaceButton, 'up');
+  bindDepthButton(diveButton, 'down');
   dashButton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     dashPressed = true;
@@ -305,6 +323,7 @@ async function startGame({ quality, mode, character }) {
   const JUMP = 9;
   const SPEED = swimming ? 7.2 : 6;
   let dist = 9;
+  let swimDepth = -6.2;
   const vel = new THREE.Vector3();
   const planarVelocity = new THREE.Vector3();
   const desiredVelocity = new THREE.Vector3();
@@ -326,7 +345,7 @@ async function startGame({ quality, mode, character }) {
   function hud() {
     const lockHint = document.pointerLockElement === renderer.domElement ? ' · mouse locked (Esc to unlock)' : ' · click game to lock mouse';
     if (swimming) {
-      statusEl.textContent = `deep sea expedition · dash ${dashCooldown > 0 ? dashCooldown.toFixed(1) + 's' : 'ready'} · shift / dash button`;
+      statusEl.textContent = `deep sea expedition · depth ${Math.abs(swimDepth).toFixed(1)}m · space / up to surface · ctrl / dive to descend · dash ${dashCooldown > 0 ? dashCooldown.toFixed(1) + 's' : 'ready'}`;
     } else if (mode === 'stars' || mode === 'shells' || mode === 'caves') {
       const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
       const objectiveName = mode === 'stars' ? 'starlights' : mode === 'shells' ? 'sea shells' : 'cave crystals';
@@ -402,7 +421,10 @@ async function startGame({ quality, mode, character }) {
     }
 
     if (swimming) {
-      p.y = -6.2 + Math.sin(t * 2.4) * 0.12;
+      const depthInput = (keys.has('ControlLeft') || keys.has('ControlRight') || [...depthPointers].some((v) => v.endsWith(':down')) ? -1 : 0)
+        + (keys.has('Space') || [...depthPointers].some((v) => v.endsWith(':up')) ? 1 : 0);
+      swimDepth = THREE.MathUtils.clamp(swimDepth + depthInput * 5.2 * dt, -14.1, -4.4);
+      p.y = swimDepth + Math.sin(t * 2.4) * 0.09;
       grounded = true;
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
     } else {
