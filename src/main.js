@@ -447,8 +447,7 @@ async function startGame({ quality, mode, character }) {
     hero.body.position.y = swimming ? 0 : stepBounce;
     if (!hero.mixer) {
       const idleBreath = Math.sin(t * 2.1) * 0.018;
-      const landingSquash = !grounded ? 0 : (wasGrounded && vel.y === 0 ? 0 : 0);
-      hero.body.scale.set(1 + idleBreath * 0.35, 1 + idleBreath - landingSquash, 1 + idleBreath * 0.35);
+      hero.body.scale.set(1 + idleBreath * 0.35, 1 + idleBreath, 1 + idleBreath * 0.35);
       hero.body.rotation.z = animationMoving ? Math.sin(walkT) * (sprinting ? 0.075 : 0.045) : Math.sin(t * 1.35) * 0.012;
       hero.body.rotation.x = sprinting && animationMoving ? -0.045 : 0;
     }
