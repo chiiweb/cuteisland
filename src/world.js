@@ -69,6 +69,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     else if (h < 3.2) c.copy(GRASS_A);
     else if (h < 5) c.copy(GRASS_B);
     else c.copy(ROCK);
+    const surfaceVariation = 0.94 + 0.11 * (0.5 + 0.5 * Math.sin(tp.getX(i) * 0.43 + tp.getZ(i) * 0.31) * Math.cos(tp.getZ(i) * 0.27));
+    c.multiplyScalar(surfaceVariation);
     colors.set([c.r, c.g, c.b], i * 3);
   }
   terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -471,6 +473,46 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   plaza.add(plazaBase, plazaTop);
   plaza.position.set(0, 0, 0);
   group.add(plaza);
+
+  // A small fountain garden and warm path lanterns give the central island a recognizable hub.
+  const fountain = new THREE.Group();
+  const fountainStone = toon(0xd8c7b2);
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 2.2, 0.55, 16), fountainStone);
+  basin.position.y = 0.28;
+  const basinWater = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.72, 0.08, 20), new THREE.MeshPhysicalMaterial({
+    color: 0x8ce4e8, roughness: 0.16, metalness: 0.08, transparent: true, opacity: 0.88
+  }));
+  basinWater.position.y = 0.58;
+  const fountainStem = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 1.0, 10), fountainStone);
+  fountainStem.position.y = 0.95;
+  const fountainTop = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 8), toon(0xf4d7e3));
+  fountainTop.position.y = 1.55;
+  fountain.add(basin, basinWater, fountainStem, fountainTop);
+  fountain.position.set(18, heightAt(18, -8), -8);
+  fountain.rotation.y = 0.2;
+  group.add(fountain);
+
+  const lanternMetal = toon(0x8b6b58);
+  const lanternGlow = new THREE.MeshBasicMaterial({ color: 0xffe5a6 });
+  for (const [x, z] of [[7, 5], [25, 14], [3, 22], [-10, 30], [39, 9], [29, 36]]) {
+    const post = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 2.5, 8), lanternMetal);
+    pole.position.y = 1.25;
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.62), lanternMetal);
+    cap.position.y = 2.55;
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), lanternGlow);
+    lamp.position.y = 2.25;
+    post.add(pole, cap, lamp);
+    post.position.set(x, heightAt(x, z), z);
+    group.add(post);
+  }
+
+  for ( (const [x, z] of [[-16, 12], [-22, 24], [10, 31], [33, 20], [38, -3], [-8, 38]]) {
+    const flower = makeFlower();
+    flower.position.set(x, heightAt(x, z), z);
+    flower.scale.setScalar(1.15 + rand() * 0.45);
+    group.add(flower);
+  }
 
   // ---------- Clouds ----------
   const cloudMat = toon(0xffffff);
