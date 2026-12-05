@@ -476,7 +476,11 @@ async function startGame({ quality, mode, character }) {
       if (hero.legBones?.length) hero.legBones.forEach((bone) => {
         bone.rotation.x = (hero.legRest?.get(bone) ?? 0) + 0.42;
       });
-    } else if (!hero.mixer) {
+    } else if (hero.mixer) {
+      // Reset the temporary jump pose after landing, including on animated GLB models.
+      hero.body.scale.set(1, 1, 1);
+      hero.body.rotation.set(0, 0, 0);
+    } else {
       hero.body.rotation.x = 0;
     }
 
