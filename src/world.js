@@ -250,6 +250,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   };
 
   // Each destination gets a discoverable cave entrance, boulders and a little grove.
+  let caveSpawn = null;
   for (const island of islands) {
     const baseY = localHeight(0, 0, island.radius, island.height);
     const cave = new THREE.Group();
@@ -271,6 +272,12 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     cave.add(arch, darkness, tunnel, caveFloor);
     cave.position.set(island.x + island.radius * 0.52, Math.max(0.5, baseY - 1.8), island.z - 2);
     cave.rotation.y = -0.55;
+    if (!caveSpawn) {
+      const entranceForward = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), cave.rotation.y);
+      const spawnX = cave.position.x + entranceForward.x * 6.2;
+      const spawnZ = cave.position.z + entranceForward.z * 6.2;
+      caveSpawn = new THREE.Vector3(spawnX, Math.max(0, heightAt(spawnX, spawnZ)) + 0.12, spawnZ);
+    }
     group.add(cave);
     // Raised lookout terraces make each destination feel like a little vertical adventure.
     for (let terrace = 0; terrace < 3; terrace++) {
@@ -384,7 +391,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       shell.position.set(x, Math.max(0.35, heightAt(x, z)) + 0.35, z);
       shell.rotation.y = a;
       group.add(shell);
-      objectives.push({ mesh: shell, taken: false });
+      objectives.push({ mesh: shell, taken: false, homeY: shell.position.y, phase: rand() * Math.PI * 2, kind: 'shell' });
     }
   }
 
@@ -406,7 +413,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       crystal.add(shard, base);
       crystal.position.set(x, Math.max(1.2, heightAt(x, z)) + 1.05, z);
       group.add(crystal);
-      objectives.push({ mesh: crystal, taken: false });
+      objectives.push({ mesh: crystal, taken: false, homeY: crystal.position.y, phase: rand() * Math.PI * 2, kind: 'crystal' });
     }
   }
 
@@ -990,8 +997,16 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     }
     for (const s of stars) {
       if (s.taken) continue;
-      s.mesh.position.y = s.home.y + Math.sin(t * 2 + s.home.x) * 0.25;
-      s.mesh.rotation.y += dt * 2;
+      s.mesh.position.y = s.home.y + Math.sin(t * 2.6 + s.home.x) * 0.42;
+      s.mesh.rotation.y += dt * 2.8;
+      s.mesh.rotation.z = Math.sin(t * 1.8 + s.home.z) * 0.18;
+    }
+    for (const objective of objectives) {
+      if (objective.taken) continue;
+      const mesh = objective.mesh;
+      mesh.position.y = objective.homeY + Math.sin(t * (objective.kind === 'crystal' ? 2.2 : 1.7) + objective.phase) * (objective.kind === 'crystal' ? 0.22 : 0.12);
+      mesh.rotation.y += dt * (objective.kind === 'crystal' ? 1.35 : 0.65);
+      if (objective.kind === 'crystal') mesh.rotation.z = Math.sin(t * 1.5 + objective.phase) * 0.1;
     }
   }
 
@@ -1008,5 +1023,5 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     currentMaterial.dispose();
   }
 
-  return { group, heightAt, spawn, stars, objectives, update, dispose };
+  return { group, heightAt, spawn, caveSpawn, stars, objectives, update, dispose };
 }
