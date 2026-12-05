@@ -462,6 +462,24 @@ async function startGame({ quality, mode, character }) {
     if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
     if (hero.feet[1]) hero.feet[1].position.z = 0.05 - stride * 0.08;
 
+    // Give jumps a readable pose instead of only translating the whole character.
+    const airborne = !grounded && !swimming;
+    if (airborne) {
+      const rising = vel.y > 0;
+      const airAmount = THREE.MathUtils.clamp(Math.abs(vel.y) / JUMP, 0, 1);
+      hero.body.scale.set(0.97, 1.055 + airAmount * 0.035, 0.97);
+      hero.body.rotation.z = rising ? -0.085 : 0.075;
+      hero.body.rotation.x = rising ? -0.055 : 0.045;
+      if (hero.armBones?.length) hero.armBones.forEach((bone) => {
+        bone.rotation.x = (hero.armRest?.get(bone) ?? 0) - 0.72;
+      });
+      if (hero.legBones?.length) hero.legBones.forEach((bone) => {
+        bone.rotation.x = (hero.legRest?.get(bone) ?? 0) + 0.42;
+      });
+    } else if (!hero.mixer) {
+      hero.body.rotation.x = 0;
+    }
+
     // Each island minigame has its own collectible type and objective layout.
     if (!swimming && ['stars', 'shells', 'caves'].includes(mode) && !finished) {
       const targets = mode === 'stars' ? world.stars : (world.objectives || []);
