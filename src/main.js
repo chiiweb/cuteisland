@@ -145,7 +145,7 @@ async function startGame({ quality, mode, character }) {
   const swimming = mode === 'swim';
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(swimming ? 0x07547c : SKY);
-  scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 18 : 95, swimming ? 125 : 220);
+  scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 18 : 105, swimming ? 125 : 310);
 
   const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 700);
 
@@ -443,8 +443,15 @@ async function startGame({ quality, mode, character }) {
       playSfx('run');
       lastRunSound = elapsed;
     }
-    hero.body.position.y = swimming ? 0 : (grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0);
-    if (!hero.mixer) hero.body.scale.set(1, 1 + Math.sin(t * 2.1) * 0.012, 1);
+    const stepBounce = animationMoving ? Math.abs(Math.sin(walkT * 2)) * (sprinting ? 0.13 : 0.095) : 0;
+    hero.body.position.y = swimming ? 0 : stepBounce;
+    if (!hero.mixer) {
+      const idleBreath = Math.sin(t * 2.1) * 0.018;
+      const landingSquash = !grounded ? 0 : (wasGrounded && vel.y === 0 ? 0 : 0);
+      hero.body.scale.set(1 + idleBreath * 0.35, 1 + idleBreath - landingSquash, 1 + idleBreath * 0.35);
+      hero.body.rotation.z = animationMoving ? Math.sin(walkT) * (sprinting ? 0.075 : 0.045) : Math.sin(t * 1.35) * 0.012;
+      hero.body.rotation.x = sprinting && animationMoving ? -0.045 : 0;
+    }
     if (hero.arms[0]) hero.arms[0].rotation.x = stride * 0.6;
     if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
     if (!hero.mixer && hero.armBones?.length) hero.armBones.forEach((bone, i) => {
