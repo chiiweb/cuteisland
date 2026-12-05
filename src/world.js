@@ -135,12 +135,16 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.6, 8), trunkMat);
     trunk.position.y = 0.8;
     const leaf = leafMats[Math.floor(rand() * leafMats.length)];
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 2), leaf);
-    crown.position.y = 2.25;
-    const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 2), leafLight);
-    crown2.position.set(0.45, 2.85, 0.2);
-    trunk.castShadow = crown.castShadow = crown2.castShadow = true;
-    g.add(trunk, crown, crown2);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 1), leaf);
+    crown.position.y = 2.15;
+    const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.78, 1), leafLight);
+    crown2.position.set(0.48, 2.72, 0.18);
+    const crown3 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.68, 1), leaf);
+    crown3.position.set(-0.48, 2.58, -0.18);
+    const crown4 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 1), leafLight);
+    crown4.position.set(0.05, 3.18, -0.12);
+    trunk.castShadow = crown.castShadow = crown2.castShadow = crown3.castShadow = crown4.castShadow = true;
+    g.add(trunk, crown, crown2, crown3, crown4);
     g.scale.setScalar(s);
     g.userData.windPhase = rand() * Math.PI * 2;
     windObjects.push(g);
@@ -207,13 +211,11 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   const chimneyMat = toon(0xb7847a);
   const makeHouse = (mat) => {
     const g = new THREE.Group();
-    const walls = new THREE.Mesh(new THREE.SphereGeometry(1.25, 12, 10), mat);
-    walls.scale.set(1.2, 0.82, 1.05);
-    walls.position.y = 0.85;
-    const roof = new THREE.Mesh(new THREE.SphereGeometry(1.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), roofMat);
-    roof.scale.set(1.2, 0.78, 1.05);
-    roof.position.y = 1.35;
-    roof.scale.set(1.15, 1, 1);
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.75, 2.2), mat);
+    walls.position.y = 0.94;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(1.95, 1.38, 4), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.position.y = 2.38;
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.9, 0.05), doorMat);
     door.position.set(0, 0.45, 1.13);
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.05), glassMat);
@@ -239,9 +241,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       bloom.position.set(0.42 + i * 0.18, 0.9, 1.23);
       flowerHeads.add(bloom);
     }
-    const roofTrim = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.08, 6, 20, Math.PI), toon(0xffe3b5));
-    roofTrim.position.set(0, 1.46, 0.02);
-    roofTrim.rotation.z = Math.PI;
+    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.12, 2.34), toon(0xffe3b5));
+    roofTrim.position.set(0, 0.18, 0);
     g.add(walls, roof, door, win, win2, box, chimney, porch, step, knob, flowerBox, flowerHeads, roofTrim);
     return g;
   };
@@ -407,6 +408,70 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     }
   }
 
+
+  // ---------- Main island walking paths ----------
+  // Broad, softly winding paths make the central island read like a designed game level.
+  const pathMat = new THREE.MeshToonMaterial({ color: 0xe8c995, gradientMap: gradient });
+  const pathEdgeMat = new THREE.MeshToonMaterial({ color: 0xcaa878, gradientMap: gradient });
+  const paths = [
+    [[0, 0], [8, 4], [15, 10], [24, 13], [34, 12], [43, 7], [50, 2]],
+    [[8, 4], [4, 14], [-2, 23], [-10, 31], [-19, 35]],
+    [[15, 10], [18, 20], [25, 29], [31, 38]],
+  ];
+  for (const coords of paths) {
+    const curve = new THREE.CatmullRomCurve3(coords.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    const steps = 100;
+    const positions = [];
+    const indices = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const point = curve.getPoint(u);
+      const tangent = curve.getTangent(u).normalize();
+      const side = new THREE.Vector3(-tangent.z, 0, tangent.x);
+      const width = 1.65 + Math.sin(u * Math.PI) * 0.28;
+      for (const sign of [-1, 1]) {
+        const x = point.x + side.x * width * sign;
+        const z = point.z + side.z * width * sign;
+        positions.push(x, heightAt(x, z) + 0.14, z);
+      }
+      if (i < steps) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, pathMat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  // Stone edging and small stepping-stone clusters make path junctions readable.
+  for (const [cx, cz] of [[8, 4], [24, 13], [-2, 23], [25, 29]]) {
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2;
+      const x = cx + Math.cos(a) * (2.5 + (i % 2) * 0.55);
+      const z = cz + Math.sin(a) * (2.5 + (i % 2) * 0.55);
+      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), pathEdgeMat);
+      stone.position.set(x, heightAt(x, z) + 0.2, z);
+      stone.scale.set(1.25, 0.34, 0.9);
+      stone.rotation.y = a;
+      group.add(stone);
+    }
+  }
+
+  // A small central plaza gives the spawn point a deliberate landmark.
+  const plaza = new THREE.Group();
+  const plazaBase = new THREE.Mesh(new THREE.CylinderGeometry(5.4, 5.8, 0.28, 12), pathEdgeMat);
+  plazaBase.position.y = heightAt(0, 0) + 0.14;
+  const plazaTop = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 5.2, 0.12, 12), pathMat);
+  plazaTop.position.y = heightAt(0, 0) + 0.34;
+  plaza.add(plazaBase, plazaTop);
+  plaza.position.set(0, 0, 0);
+  group.add(plaza);
+
   // ---------- Clouds ----------
   const cloudMat = toon(0xffffff);
   const clouds = [];
@@ -430,13 +495,13 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   );
   for (let i = 0; i < 14; i++) {
     const angle = (i / 14) * Math.PI * 2 + 0.12;
-    const radius = 245 + (i % 3) * 24;
+    const radius = 142 + (i % 3) * 19;
     const base = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), distantLandMats[i % distantLandMats.length]);
-    base.scale.set(24 + rand() * 18, 9 + rand() * 7, 18 + rand() * 16);
+    base.scale.set(19 + rand() * 16, 11 + rand() * 8, 18 + rand() * 15);
     base.position.set(Math.cos(angle) * radius, -1.5, Math.sin(angle) * radius);
     backdrop.add(base);
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(12 + rand() * 10, 22 + rand() * 18, 7), distantLandMats[(i + 1) % distantLandMats.length]);
-    peak.position.set(base.position.x + Math.cos(angle + 0.7) * 7, 7, base.position.z + Math.sin(angle + 0.7) * 7);
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(15 + rand() * 12, 28 + rand() * 22, 7), distantLandMats[(i + 1) % distantLandMats.length]);
+    peak.position.set(base.position.x + Math.cos(angle + 0.7) * 7, 12, base.position.z + Math.sin(angle + 0.7) * 7);
     peak.rotation.y = rand() * Math.PI;
     backdrop.add(peak);
   }
