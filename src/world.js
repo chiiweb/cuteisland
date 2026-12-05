@@ -716,20 +716,61 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   // Underwater scenery: a broken ship, coral gardens, boulders and drifting bubble columns.
   const underwaterDecor = new THREE.Group();
 
-  // A broad, gently rolling seabed gives the offshore swim zone a real sense of place.
-  const seabedMat = new THREE.MeshToonMaterial({ color: 0x315d70, gradientMap: gradient });
-  const seabed = new THREE.Mesh(new THREE.CircleGeometry(104, 72), seabedMat);
+  // A clearly visible sandy ocean floor fills the whole swim basin.
+  const seabedMat = new THREE.MeshToonMaterial({ color: 0xcdb987, gradientMap: gradient });
+  const seabed = new THREE.Mesh(new THREE.CircleGeometry(104, 96), seabedMat);
   seabed.rotation.x = -Math.PI / 2;
   seabed.position.set(320, -15.5, 320);
   seabed.scale.set(1.12, 1, 0.92);
   underwaterDecor.add(seabed);
-  const sandPatchMat = new THREE.MeshToonMaterial({ color: 0x8c9c91, gradientMap: gradient });
-  for (let i = 0; i < 8; i++) {
-    const patch = new THREE.Mesh(new THREE.CircleGeometry(7 + rand() * 9, 24), sandPatchMat);
-    patch.rotation.x = -Math.PI / 2;
-    patch.position.set(320 + (rand() - 0.5) * 120, -15.35, 320 + (rand() - 0.5) * 110);
-    patch.scale.set(1.4, 1, 0.72);
-    underwaterDecor.add(patch);
+
+  // Broad overlapping sand banks create a natural, uneven seabed rather than a flat dark disc.
+  const sandMats = [0xe4cf9a, 0xd8c18b, 0xcab17c, 0xf0dba8].map((color) =>
+    new THREE.MeshToonMaterial({ color, gradientMap: gradient })
+  );
+  const sandBanks = [
+    { x: 320, z: 320, r: 43, sx: 1.45, sz: 1.12 },
+    { x: 286, z: 337, r: 24, sx: 1.35, sz: 0.82 },
+    { x: 354, z: 300, r: 27, sx: 1.5, sz: 0.9 },
+    { x: 362, z: 353, r: 22, sx: 1.2, sz: 0.95 },
+    { x: 287, z: 286, r: 19, sx: 1.35, sz: 0.8 },
+  ];
+  for (let i = 0; i < sandBanks.length; i++) {
+    const bank = sandBanks[i];
+    const dune = new THREE.Mesh(new THREE.CircleGeometry(bank.r, 48), sandMats[i % sandMats.length]);
+    dune.rotation.x = -Math.PI / 2;
+    dune.position.set(bank.x, -15.28 + i * 0.012, bank.z);
+    dune.scale.set(bank.sx, bank.sz, 1);
+    underwaterDecor.add(dune);
+  }
+
+  // Fine curved ripple lines make the sand read as a textured seabed at normal play distance.
+  const rippleMat = new THREE.MeshBasicMaterial({ color: 0xf4dfae, transparent: true, opacity: 0.42, depthWrite: false });
+  for (let i = 0; i < 34; i++) {
+    const x = 278 + rand() * 84;
+    const z = 278 + rand() * 84;
+    const length = 2.5 + rand() * 7;
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(x - length, -15.18, z),
+      new THREE.Vector3(x, -15.17, z + (rand() - 0.5) * 1.4),
+      new THREE.Vector3(x + length, -15.18, z + (rand() - 0.5) * 0.8)
+    );
+    const ripple = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.055, 5, false), rippleMat);
+    underwaterDecor.add(ripple);
+  }
+
+  // Shells, pebbles and low sand ripples give Hachiware a visible foreground floor.
+  const shellMats = [0xffe8cf, 0xf6c6b5, 0xfff4dc].map((color) =>
+    new THREE.MeshToonMaterial({ color, gradientMap: gradient })
+  );
+  for (let i = 0; i < 52; i++) {
+    const a = rand() * Math.PI * 2;
+    const radius = 5 + Math.sqrt(rand()) * 78;
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.22 + rand() * 0.3, 9, 6), shellMats[i % shellMats.length]);
+    shell.position.set(320 + Math.cos(a) * radius, -15.02, 320 + Math.sin(a) * radius);
+    shell.scale.set(1.35, 0.42, 0.9);
+    shell.rotation.y = rand() * Math.PI * 2;
+    underwaterDecor.add(shell);
   }
 
   // Layered rock shelves and boulders frame the basin instead of leaving it as an empty square.
@@ -891,7 +932,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     group.add(school);
   }
 
-  const spawn = new THREE.Vector3(0, heightAt(0, 0) + 0.5, 0);
+  // Spawn on clear ground beside the plaza, not on top of the raised spawn landmark.
+  const spawn = new THREE.Vector3(0, Math.max(heightAt(0, -10), 0) + 0.12, -10);
 
   function update(t, dt) {
     const pa = waterGeo.attributes.position;
