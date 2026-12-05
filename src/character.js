@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export const CHARACTERS = {
   chiikawa: { label: 'Chiikawa', group: 'Chiikawa' },
@@ -16,7 +17,7 @@ const modelUrls = {
 
 function loadScene(file) {
   if (!cache.has(file)) {
-    cache.set(file, loader.loadAsync(file).then((gltf) => gltf.scene));
+    cache.set(file, loader.loadAsync(file));
   }
   return cache.get(file);
 }
@@ -38,7 +39,7 @@ function fitModel(model, targetHeight = 1.8) {
   });
 }
 
-function wrapCharacter(model, label) {
+function wrapCharacter(model, label, animations = []) {
   fitModel(model);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -58,23 +59,34 @@ function wrapCharacter(model, label) {
       legRest.set(node, node.rotation.x);
     }
   });
-  return { root, body, arms: [], feet: [], armBones, armRest, legBones, legRest, label };
+  const mixer = animations.length ? new THREE.AnimationMixer(model) : null;
+  const actions = {};
+  if (mixer) {
+    for (const clip of animations) {
+      const name = clip.name.toLowerCase();
+      const key = /swim|float/.test(name) ? 'swim' : /run|sprint/.test(name) ? 'run' : /walk|move/.test(name) ? 'walk' : /idle|stand|breath/.test(name) ? 'idle' : null;
+      if (key && !actions[key]) actions[key] = mixer.clipAction(clip);
+    }
+    (actions.idle || Object.values(actions)[0])?.play();
+  }
+  return { root, body, arms: [], feet: [], armBones, armRest, legBones, legRest, label, mixer, actions, activeAction: actions.idle || Object.values(actions)[0] || null };
 }
 
 export async function makeCharacter(key = 'chiikawa') {
   const def = CHARACTERS[key] ?? CHARACTERS.chiikawa;
-  const source = await loadScene(modelUrls.friends);
+  const gltf = await loadScene(modelUrls.friends);
+  const source = gltf.scene;
   source.updateMatrixWorld(true);
   const sourceGroup = source.getObjectByName(def.group);
   if (!sourceGroup) throw new Error(`Could not find the ${def.label} group in chiikawa_and_friends.glb.`);
-  const model = sourceGroup.clone(true);
+  const model = cloneSkinned(sourceGroup);
   sourceGroup.matrixWorld.decompose(model.position, model.quaternion, model.scale);
-  return wrapCharacter(model, def.label);
+  return wrapCharacter(model, def.label, gltf.animations || []);
 }
 
 export async function makeFishCharacter() {
-  const source = await loadScene(modelUrls.fish);
-  const model = source.clone(true);
+  const gltf = await loadScene(modelUrls.fish);
+  const model = cloneSkinned(gltf.scene);
   if (!model.children.length) throw new Error('The fish Hachiware model is empty.');
-  return wrapCharacter(model, 'Fish Hachiware');
+  return wrapCharacter(model, 'Fish Hachiware', gltf.animations || []);
 }
