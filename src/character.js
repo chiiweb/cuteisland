@@ -69,7 +69,8 @@ function wrapCharacter(model, label, animations = []) {
     }
     (actions.idle || Object.values(actions)[0])?.play();
   }
-  return { root, body, arms: [], feet: [], armBones, armRest, legBones, legRest, label, mixer, actions, activeAction: actions.idle || Object.values(actions)[0] || null };
+  const usableMixer = Object.keys(actions).length ? mixer : null;
+  return { root, body, arms: [], feet: [], armBones, armRest, legBones, legRest, label, mixer: usableMixer, actions, activeAction: actions.idle || Object.values(actions)[0] || null };
 }
 
 export async function makeCharacter(key = 'chiikawa') {
