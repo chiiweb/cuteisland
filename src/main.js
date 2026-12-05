@@ -143,6 +143,7 @@ async function startGame({ quality, mode, character }) {
 
   const SKY = 0x9bdcf8;
   const swimming = mode === 'swim';
+  let swimDepth = -6.2;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(swimming ? 0x07547c : SKY);
   scene.fog = new THREE.Fog(swimming ? 0x167da0 : SKY, swimming ? 18 : 105, swimming ? 125 : 310);
@@ -323,7 +324,6 @@ async function startGame({ quality, mode, character }) {
   const JUMP = 9;
   const SPEED = swimming ? 7.2 : 6;
   let dist = 9;
-  let swimDepth = -6.2;
   const vel = new THREE.Vector3();
   const planarVelocity = new THREE.Vector3();
   const desiredVelocity = new THREE.Vector3();
