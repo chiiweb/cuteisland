@@ -376,14 +376,14 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
 
   // Shell beachcomber: shells are placed along the central island's sandy shoreline.
   if (mode === 'shells') {
-    const shellMat = new THREE.MeshToonMaterial({ color: 0xffc4d6, roughness: 0.7 });
+    const shellMats = [0xffb8cf, 0xffd69b, 0xf7e7ff, 0xffa98f].map((color) => new THREE.MeshToonMaterial({ color, roughness: 0.7 }));
     const shellInner = new THREE.MeshToonMaterial({ color: 0xfff1d7 });
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + 0.18;
       const r = 48 + (i % 3) * 2.2;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const shell = new THREE.Group();
-      const fan = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), shellMat);
+      const fan = new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), shellMats[i % shellMats.length]);
       fan.scale.set(1.1, 0.42, 0.7);
       const inner = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 6), shellInner);
       inner.position.y = 0.12;
@@ -402,9 +402,12 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     );
     for (let i = 0; i < 12; i++) {
       const island = islands[i % islands.length];
-      const a = (i % 4) * Math.PI * 0.5 + 0.35;
-      const x = island.x + Math.cos(a) * island.radius * 0.42;
-      const z = island.z + Math.sin(a) * island.radius * 0.42;
+      const a = Math.floor(i / islands.length) * Math.PI * 0.5 + 0.35;
+      // Place the crystals around the cave mouth, so the quest feels like a cave expedition.
+      const caveX = island.x + island.radius * 0.52;
+      const caveZ = island.z - 2;
+      const x = caveX + Math.cos(a) * 4.2;
+      const z = caveZ + Math.sin(a) * 4.2;
       const crystal = new THREE.Group();
       const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.7 + (i % 3) * 0.18, 0), crystalMaterials[i % crystalMaterials.length]);
       shard.scale.y = 1.8;
@@ -997,9 +1000,12 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     }
     for (const s of stars) {
       if (s.taken) continue;
-      s.mesh.position.y = s.home.y + Math.sin(t * 2.6 + s.home.x) * 0.42;
-      s.mesh.rotation.y += dt * 2.8;
-      s.mesh.rotation.z = Math.sin(t * 1.8 + s.home.z) * 0.18;
+      const phase = s.home.x * 0.07 + s.home.z * 0.05;
+      s.mesh.position.x = s.home.x + Math.sin(t * 0.9 + phase) * 0.55;
+      s.mesh.position.z = s.home.z + Math.cos(t * 0.8 + phase) * 0.55;
+      s.mesh.position.y = s.home.y + Math.sin(t * 2.6 + phase) * 0.48;
+      s.mesh.rotation.y += dt * 3.2;
+      s.mesh.rotation.z = Math.sin(t * 1.8 + phase) * 0.22;
     }
     for (const objective of objectives) {
       if (objective.taken) continue;
