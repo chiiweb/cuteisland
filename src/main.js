@@ -178,7 +178,7 @@ async function startGame({ quality, mode, character }) {
   // Input
   const keys = new Set();
   const touchMove = { x: 0, y: 0 };
-  let jumpPressed = false;
+  let jumpQueued = false;
   let dashPressed = false;
   let dashCooldown = 0;
   let dashTime = 0;
@@ -188,6 +188,7 @@ async function startGame({ quality, mode, character }) {
   let lx = 0;
   let ly = 0;
   const onKeyDown = (e) => {
+    if (e.code === 'Space' && !keys.has('Space')) jumpQueued = true;
     keys.add(e.code);
     if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
   };
@@ -286,11 +287,9 @@ async function startGame({ quality, mode, character }) {
   window.addEventListener('pointercancel', resetJoystick);
   jumpButton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    jumpPressed = true;
+    jumpQueued = true;
     try { jumpButton.setPointerCapture(e.pointerId); } catch {}
   });
-  jumpButton.addEventListener('pointerup', () => { jumpPressed = false; });
-  jumpButton.addEventListener('pointercancel', () => { jumpPressed = false; });
   dashButton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     dashPressed = true;
@@ -307,6 +306,8 @@ async function startGame({ quality, mode, character }) {
   const SPEED = swimming ? 7.2 : 6;
   let dist = 9;
   const vel = new THREE.Vector3();
+  const planarVelocity = new THREE.Vector3();
+  const desiredVelocity = new THREE.Vector3();
   let grounded = true;
   let facing = 0;
   let walkT = 0;
@@ -363,7 +364,7 @@ async function startGame({ quality, mode, character }) {
 
     const p = hero.root.position;
     const sprinting = !swimming && (keys.has('ShiftLeft') || keys.has('ShiftRight'));
-    const moveSpeed = swimming ? SPEED : SPEED * (sprinting ? 1.75 : 1);
+    const moveSpeed = swimming ? SPEED : SPEED * (sprinting ? 1.65 : 1);
     dashCooldown = Math.max(0, dashCooldown - dt);
     dashTime = Math.max(0, dashTime - dt);
     if (swimming && (dashPressed || keys.has('ShiftLeft') || keys.has('ShiftRight')) && dashCooldown <= 0) {
@@ -371,32 +372,46 @@ async function startGame({ quality, mode, character }) {
       dashCooldown = 1.05;
       playSfx('dash');
     }
-    if (moving) {
-      const burst = swimming && dashTime > 0 ? 2.65 : 1;
-      const nx = p.x + dir.x * moveSpeed * burst * dt;
-      const nz = p.z + dir.z * moveSpeed * burst * dt;
-      if (swimming) {
-        p.x = THREE.MathUtils.clamp(nx, 235, 405);
-        p.z = THREE.MathUtils.clamp(nz, 235, 405);
-      } else {
-        if (world.heightAt(nx, p.z) > 0.2) p.x = nx;
-        if (world.heightAt(p.x, nz) > 0.2) p.z = nz;
-      }
-      let dAng = Math.atan2(dir.x, dir.z) - facing;
+
+    const burst = swimming && dashTime > 0 ? 2.35 : 1;
+    desiredVelocity.set(dir.x * moveSpeed * burst, 0, dir.z * moveSpeed * burst);
+    const accelerating = moving ? (swimming ? 15 : 22) : (swimming ? 8 : 16);
+    const blend = 1 - Math.exp(-accelerating * dt);
+    planarVelocity.lerp(desiredVelocity, blend);
+    if (!moving && planarVelocity.lengthSq() < 0.0025) planarVelocity.set(0, 0, 0);
+
+    const nx = p.x + planarVelocity.x * dt;
+    const nz = p.z + planarVelocity.z * dt;
+    if (swimming) {
+      p.x = THREE.MathUtils.clamp(nx, 218, 422);
+      p.z = THREE.MathUtils.clamp(nz, 218, 422);
+    } else {
+      // Resolve each axis independently so the player can slide along shorelines and props.
+      if (world.heightAt(nx, p.z) > -0.35) p.x = nx;
+      else planarVelocity.x = 0;
+      if (world.heightAt(p.x, nz) > -0.35) p.z = nz;
+      else planarVelocity.z = 0;
+    }
+
+    const actualMoving = planarVelocity.lengthSq() > 0.04;
+    if (actualMoving) {
+      const targetFacing = Math.atan2(planarVelocity.x, planarVelocity.z);
+      let dAng = targetFacing - facing;
       dAng = Math.atan2(Math.sin(dAng), Math.cos(dAng));
-      facing += dAng * Math.min(1, dt * 12);
+      facing += dAng * (1 - Math.exp(-14 * dt));
     }
 
     if (swimming) {
-      p.y = -6.2 + Math.sin(t * 2.4) * 0.18;
+      p.y = -6.2 + Math.sin(t * 2.4) * 0.12;
       grounded = true;
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
     } else {
-      if ((keys.has('Space') || jumpPressed) && grounded) {
+      if (jumpQueued && grounded) {
         playSfx('jump');
         vel.y = JUMP;
         grounded = false;
       }
+      jumpQueued = false;
       vel.y += GRAVITY * dt;
       p.y += vel.y * dt;
       const ground = Math.max(world.heightAt(p.x, p.z), 0);
@@ -412,20 +427,30 @@ async function startGame({ quality, mode, character }) {
     // Character animation
     hero.root.rotation.y = facing;
     if (swimming) hero.root.rotation.z = moving ? Math.sin(t * 7) * 0.06 : Math.sin(t * 2) * 0.025;
-    if (moving && (grounded || swimming)) walkT += dt * (swimming ? 13 : sprinting ? 17 : 10);
-    const stride = moving && (grounded || swimming) ? Math.sin(walkT) : 0;
-    if (sprinting && moving && grounded && elapsed - lastRunSound > 0.34) {
+    const animationMoving = actualMoving && (grounded || swimming);
+    if (animationMoving) walkT += dt * (swimming ? 11 : sprinting ? 15 : 9);
+    const stride = animationMoving ? Math.sin(walkT) : 0;
+    if (hero.mixer) {
+      hero.mixer.update(dt);
+      const desiredAction = swimming ? (hero.actions.swim || hero.actions.idle) : sprinting && animationMoving ? (hero.actions.run || hero.actions.walk || hero.actions.idle) : animationMoving ? (hero.actions.walk || hero.actions.idle) : hero.actions.idle;
+      if (desiredAction && desiredAction !== hero.activeAction) {
+        desiredAction.reset().fadeIn(0.18).play();
+        hero.activeAction?.fadeOut(0.18);
+        hero.activeAction = desiredAction;
+      }
+    }
+    if (sprinting && animationMoving && grounded && elapsed - lastRunSound > 0.34) {
       playSfx('run');
       lastRunSound = elapsed;
     }
     hero.body.position.y = swimming ? 0 : (grounded && moving ? Math.abs(Math.sin(walkT)) * 0.07 : 0);
-    hero.body.scale.set(1, 1 + Math.sin(t * 2) * 0.02, 1);
+    if (!hero.mixer) hero.body.scale.set(1, 1 + Math.sin(t * 2.1) * 0.012, 1);
     if (hero.arms[0]) hero.arms[0].rotation.x = stride * 0.6;
     if (hero.arms[1]) hero.arms[1].rotation.x = -stride * 0.6;
-    if (hero.armBones?.length) hero.armBones.forEach((bone, i) => {
+    if (!hero.mixer && hero.armBones?.length) hero.armBones.forEach((bone, i) => {
       bone.rotation.x = (hero.armRest?.get(bone) ?? 0) + Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (swimming ? 0.5 : sprinting ? 0.55 : 0.34) : 0.025);
     });
-    if (hero.legBones?.length) hero.legBones.forEach((bone, i) => {
+    if (!hero.mixer && hero.legBones?.length) hero.legBones.forEach((bone, i) => {
       bone.rotation.x = (hero.legRest?.get(bone) ?? 0) + Math.sin(walkT + (i % 2) * Math.PI) * (moving ? (swimming ? 0.3 : sprinting ? 0.58 : 0.38) : 0.02);
     });
     if (hero.feet[0]) hero.feet[0].position.z = 0.05 + stride * 0.08;
