@@ -128,6 +128,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   const doorMat = toon(0x7a5a46);
   const caveMat = toon(0x59677b);
   const caveInner = toon(0x253e59);
+  const windObjects = [];
 
   const makeTree = (s) => {
     const g = new THREE.Group();
@@ -141,6 +142,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     trunk.castShadow = crown.castShadow = crown2.castShadow = true;
     g.add(trunk, crown, crown2);
     g.scale.setScalar(s);
+    g.userData.windPhase = rand() * Math.PI * 2;
+    windObjects.push(g);
     return g;
   };
 
@@ -152,6 +155,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       blade.rotation.z = (rand() - 0.5) * 0.4;
       g.add(blade);
     }
+    g.userData.windPhase = rand() * Math.PI * 2;
+    windObjects.push(g);
     return g;
   };
 
@@ -171,6 +176,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), stemMat);
       st.position.y = 0.25;
       g.add(st, daisy);
+      g.userData.windPhase = rand() * Math.PI * 2;
+      windObjects.push(g);
       return g;
     }
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), stemMat);
@@ -181,6 +188,8 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     );
     bloom.position.y = 0.55;
     g.add(stem, bloom);
+    g.userData.windPhase = rand() * Math.PI * 2;
+    windObjects.push(g);
     return g;
   };
 
@@ -413,6 +422,26 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     group.add(cloud);
   }
 
+  // ---------- Distant island silhouettes ----------
+  // Layered low-poly landforms create a horizon so the playable map never feels like a small floating patch.
+  const backdrop = new THREE.Group();
+  const distantLandMats = [0x83b9b0, 0x91c7bd, 0xa4d4c8].map((color) =>
+    new THREE.MeshToonMaterial({ color, gradientMap: gradient, fog: true })
+  );
+  for (let i = 0; i < 14; i++) {
+    const angle = (i / 14) * Math.PI * 2 + 0.12;
+    const radius = 245 + (i % 3) * 24;
+    const base = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), distantLandMats[i % distantLandMats.length]);
+    base.scale.set(24 + rand() * 18, 9 + rand() * 7, 18 + rand() * 16);
+    base.position.set(Math.cos(angle) * radius, -1.5, Math.sin(angle) * radius);
+    backdrop.add(base);
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(12 + rand() * 10, 22 + rand() * 18, 7), distantLandMats[(i + 1) % distantLandMats.length]);
+    peak.position.set(base.position.x + Math.cos(angle + 0.7) * 7, 7, base.position.z + Math.sin(angle + 0.7) * 7);
+    peak.rotation.y = rand() * Math.PI;
+    backdrop.add(peak);
+  }
+  group.add(backdrop);
+
   // Extra islands use the same terrain palette and are joined by walkable wooden bridges.
   function addIslandTerrain(island) {
     const size = island.radius * 2.35;
@@ -448,6 +477,10 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
       if (tree.children?.[1]?.material?.color) tree.children[1].material = toon(island.tree);
       tree.position.set(island.x + x, h, island.z + z);
       tree.rotation.y = rand() * Math.PI * 2;
+      if (tree.isGroup && tree.userData.windPhase === undefined) {
+        tree.userData.windPhase = rand() * Math.PI * 2;
+        windObjects.push(tree);
+      }
       group.add(tree);
     }
     const house = makeHouse(houseMats[Math.floor(rand() * houseMats.length)]);
@@ -781,6 +814,10 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     for (const cl of clouds) {
       cl.position.x += dt * 1.5;
       if (cl.position.x > 200) cl.position.x = -200;
+    }
+    for (const plant of windObjects) {
+      plant.rotation.z = Math.sin(t * 1.15 + plant.userData.windPhase) * 0.035;
+      plant.rotation.x = Math.cos(t * 0.82 + plant.userData.windPhase) * 0.022;
     }
     for (const school of fishSchools) {
       const data = school.userData;
