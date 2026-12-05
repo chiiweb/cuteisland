@@ -507,7 +507,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     group.add(post);
   }
 
-  for ( (const [x, z] of [[-16, 12], [-22, 24], [10, 31], [33, 20], [38, -3], [-8, 38]]) {
+  for (const [x, z] of [[-16, 12], [-22, 24], [10, 31], [33, 20], [38, -3], [-8, 38]]) {
     const flower = makeFlower();
     flower.position.set(x, heightAt(x, z), z);
     flower.scale.setScalar(1.15 + rand() * 0.45);
