@@ -19,11 +19,15 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     { x: 108, z: 5, radius: 43, height: 8.2, name: 'sunny isle', grass: 0x9bdc72, sand: 0xffe3a0, rock: 0xd5b17d, tree: 0xffd36e },
     { x: -101, z: -52, radius: 40, height: 7.5, name: 'flower isle', grass: 0xa5df9a, sand: 0xffc9dd, rock: 0xc6b4c9, tree: 0xffa6cf },
     { x: 8, z: 126, radius: 45, height: 9.0, name: 'cloud isle', grass: 0xb8d9ef, sand: 0xe9f2ff, rock: 0xaebed3, tree: 0xc6dcff },
+    { x: 188, z: -70, radius: 38, height: 8.4, name: 'starlight isle', grass: 0xa9d7c9, sand: 0xf4e3c5, rock: 0x9eabb7, tree: 0xd9c2ff },
+    { x: -184, z: 92, radius: 39, height: 8.8, name: 'tidepool isle', grass: 0x8fd3c6, sand: 0xffd9c6, rock: 0x91b8bd, tree: 0xffb7a8 },
   ];
   const bridges = [
     { ax: 48, az: 0, bx: 86, bz: 3 },
     { ax: -39, az: -21, bx: -82, bz: -43 },
     { ax: 2, az: 42, bx: 5, bz: 98 },
+    { ax: 142, az: -8, bx: 165, bz: -45 },
+    { ax: -139, az: 35, bx: -158, bz: 65 },
   ];
   function localHeight(x, z, radius, peak) {
     const r = Math.hypot(x, z);
@@ -612,6 +616,35 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     marker.rotation.x = Math.PI / 2;
     marker.castShadow = true;
     group.add(marker);
+    // Distinct landmarks give the two new destinations something memorable to discover.
+    if (island.name === 'starlight isle') {
+      const lighthouse = new THREE.Group();
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.7, 8.5, 10), toon(0xfff0df));
+      tower.position.y = 4.25;
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.19, 1.2, 1.35, 10), toon(0xff9fba));
+      stripe.position.y = 4.4;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.65, 1.5, 10), toon(0x6f8199));
+      roof.position.y = 9.2;
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.75, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff1a8 }));
+      lamp.position.y = 8.1;
+      lighthouse.add(tower, stripe, roof, lamp);
+      lighthouse.position.set(island.x + 9, localHeight(9, 0, island.radius, island.height), island.z - 5);
+      group.add(lighthouse);
+    }
+    if (island.name === 'tidepool isle') {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(7, 32), new THREE.MeshPhysicalMaterial({
+        color: 0x74d9dc, roughness: 0.18, transparent: true, opacity: 0.82, side: THREE.DoubleSide
+      }));
+      pool.rotation.x = -Math.PI / 2;
+      pool.position.set(island.x + 7, localHeight(7, 0, island.radius, island.height) + 0.16, island.z + 4);
+      group.add(pool);
+      for (let i = 0; i < 9; i++) {
+        const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + rand() * 0.35, 0), toon([0xffa6b8, 0xf4d18c, 0xa6c8e8][i % 3]));
+        const a = i / 9 * Math.PI * 2;
+        pebble.position.set(island.x + 7 + Math.cos(a) * 7.2, localHeight(7 + Math.cos(a) * 7.2, Math.sin(a) * 7.2, island.radius, island.height) + 0.25, island.z + 4 + Math.sin(a) * 7.2);
+        group.add(pebble);
+      }
+    }
     const sign = new THREE.Group();
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.5, 8), trunkMat);
     post.position.y = 0.75;
@@ -873,7 +906,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   }
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(.18,.24,9,8), wreckTrim);
   mast.position.set(-1,-1.2,0); mast.rotation.z=.22; wreck.add(mast);
-  wreck.position.set(320,-8,320); wreck.rotation.y=.65; underwaterDecor.add(wreck);
+  wreck.position.set(290,-8,320); wreck.rotation.y=.65; underwaterDecor.add(wreck);
   // A second landmark creates a real destination to swim toward in the offshore zone.
   const underwaterArch = new THREE.Group();
   const archMat = toon(0x5a91a4);
@@ -887,8 +920,67 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
   archTop.rotation.z = Math.PI;
   archTop.position.y = -1.5;
   underwaterArch.add(archTop);
-  underwaterArch.position.set(355, 0, 345);
+  underwaterArch.position.set(385, 0, 285);
   underwaterDecor.add(underwaterArch);
+
+  // A softly lit surface shimmer and broad sunbeams make the deep sea read as underwater.
+  const surfaceGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(220, 220),
+    new THREE.MeshBasicMaterial({ color: 0x75dff1, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })
+  );
+  surfaceGlow.rotation.x = -Math.PI / 2;
+  surfaceGlow.position.set(320, -1.55, 320);
+  underwaterDecor.add(surfaceGlow);
+  const rayMat = new THREE.MeshBasicMaterial({ color: 0xa5efff, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false });
+  for (let i = 0; i < 12; i++) {
+    const ray = new THREE.Mesh(new THREE.CylinderGeometry(0.35 + rand() * 0.55, 2.2 + rand() * 1.8, 17, 10, 1, true), rayMat);
+    ray.position.set(230 + rand() * 180, -8.2, 230 + rand() * 180);
+    ray.rotation.z = (rand() - 0.5) * 0.12;
+    underwaterDecor.add(ray);
+  }
+
+  // The kelp garden is a recognizable destination with a dense, colorful plant grove.
+  for (let i = 0; i < 28; i++) {
+    const plant = new THREE.Group();
+    const height = 4 + rand() * 6;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, height, 7), kelpMats[i % kelpMats.length]);
+    stem.position.y = height / 2;
+    plant.add(stem);
+    for (let leaf = 0; leaf < 4; leaf++) {
+      const blade = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), kelpMats[(i + leaf) % kelpMats.length]);
+      blade.scale.set(0.32, 1.55, 0.13);
+      blade.position.set((leaf % 2 ? 1 : -1) * 0.55, height * (0.3 + leaf * 0.14), 0);
+      blade.rotation.z = leaf % 2 ? -0.5 : 0.5;
+      plant.add(blade);
+    }
+    plant.position.set(270 + (rand() - 0.5) * 30, -15.2, 365 + (rand() - 0.5) * 34);
+    plant.userData = { phase: rand() * Math.PI * 2 };
+    kelp.push(plant);
+    underwaterDecor.add(plant);
+  }
+  const pearlMat = new THREE.MeshStandardMaterial({ color: 0xfff0cf, emissive: 0xffd8a1, emissiveIntensity: 0.35, roughness: 0.2 });
+  for (let i = 0; i < 11; i++) {
+    const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), pearlMat);
+    const a = i / 11 * Math.PI * 2;
+    pearl.position.set(270 + Math.cos(a) * 12, -11.5 + Math.sin(i * 2) * 0.7, 365 + Math.sin(a) * 12);
+    underwaterDecor.add(pearl);
+  }
+
+  // A second, smaller wreck sits beyond the first one to reward swimming farther out.
+  const smallWreck = new THREE.Group();
+  const smallHull = new THREE.Mesh(new THREE.BoxGeometry(8, 1.8, 3.2), wreckWood);
+  smallHull.position.y = -9.2;
+  smallHull.rotation.z = 0.12;
+  smallWreck.add(smallHull);
+  for (let i = 0; i < 5; i++) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.2, 0.2), wreckTrim);
+    rib.position.set(-3 + i * 1.5, -7.6, (rand() - 0.5) * 2);
+    smallWreck.add(rib);
+  }
+  smallWreck.position.set(410, 0, 365);
+  smallWreck.rotation.y = -0.35;
+  underwaterDecor.add(smallWreck);
+
   const coralMats=[toon(0xff8bb5),toon(0xffc66e),toon(0x9e9bff),toon(0x68d7c0)];
   for(let i=0;i<46;i++){
     const coral=new THREE.Group(), mat=coralMats[i%coralMats.length];
