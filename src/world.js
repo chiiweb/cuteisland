@@ -27,7 +27,7 @@ export function buildWorld(scene, { trees = 300, starCount = 0, mode = 'explore'
     { ax: -39, az: -21, bx: -82, bz: -43 },
     { ax: 2, az: 42, bx: 5, bz: 98 },
     { ax: 142, az: -8, bx: 165, bz: -45 },
-    { ax: -139, az: 35, bx: -158, bz: 65 },
+    { ax: -119, az: -21, bx: -166, bz: 61 },
   ];
   function localHeight(x, z, radius, peak) {
     const r = Math.hypot(x, z);
