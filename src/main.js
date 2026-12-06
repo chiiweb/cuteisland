@@ -183,7 +183,7 @@ async function startGame({ quality, mode, character }) {
 
   const hero = swimming ? await makeFishCharacter() : await makeCharacter(character);
   // The swim expedition is a separate offshore zone, far beyond every island.
-  const swimSpawn = new THREE.Vector3(320, -6.2, 320);
+  const swimSpawn = new THREE.Vector3(245, -6.2, 320);
   if (swimming) swimDepth = swimSpawn.y;
   hero.root.position.copy(swimming ? swimSpawn : mode === 'caves' ? world.caveSpawn : world.spawn);
   scene.add(hero.root);
