@@ -252,3 +252,21 @@ html, body {
 }
 #dive-button { background: rgba(164, 207, 255, .96); }
 #surface-button:active, #dive-button:active { transform: scale(.93); }
+
+
+/* clear instructions for the selected game mode */
+#mode-guide {
+  margin: 16px auto 0;
+  padding: 12px 14px;
+  max-width: 390px;
+  border: 2px solid rgba(75, 53, 65, .22);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .72);
+  text-align: left;
+}
+#mode-guide h2 { margin: 0 0 7px; text-align: center; }
+#mode-help {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
