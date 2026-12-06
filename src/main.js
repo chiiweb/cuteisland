@@ -58,7 +58,18 @@ const hudEl = document.getElementById('hud');
 const statusEl = document.getElementById('status');
 const app = document.getElementById('app');
 const characterPicker = document.getElementById('character-picker');
+const modeHelpEl = document.getElementById('mode-help');
 const modeOptions = menuEl.querySelectorAll('[data-group="mode"] .opt');
+const MODE_HELP = {
+  explore: 'explore the islands: wander between all five islands, cross the bridges, climb to the lookout decks, visit the houses and caves, and look for tucked-away scenery. use wasd / arrow keys or the joystick to move, space to jump, shift to run, and drag to look around.',
+  stars: 'starfall rescue: find and collect all 14 drifting starlights scattered around the main island. they bob and drift, so look around the paths, gardens and raised areas. move with wasd / arrows or the joystick, jump with space, and hold shift to run.',
+  shells: 'shell beachcomber: explore the sandy shoreline and collect all 12 pastel shells. follow the coast and check around the bends rather than staying in one spot. use wasd / arrows or the joystick, space to jump, and shift to run.',
+  caves: 'crystal cave quest: start right outside the first cave entrance, then explore the cave entrances on the islands and collect all 12 glowing crystals around them. use wasd / arrows or the joystick, space to jump, and shift to run.',
+  swim: "hachiware's deep sea: guide hachiware around the underwater reef, shipwreck, kelp garden and sunken ruins. move with wasd / arrows or the joystick, hold ctrl or tap dive to descend, hold space or tap up to rise, and press shift or dash to burst forward. explore at different depths to see the whole seabed."
+};
+function syncModeHelp() {
+  if (modeHelpEl) modeHelpEl.textContent = MODE_HELP[choose('mode') ?? DEFAULTS.mode];
+}
 
 function syncCharacterPicker() {
   const swimming = choose('mode') === 'swim';
@@ -85,12 +96,13 @@ menuEl.querySelectorAll('.opt').forEach((btn) => {
     btn.classList.add('on');
   });
 });
-modeOptions.forEach((btn) => btn.addEventListener('click', syncCharacterPicker));
+modeOptions.forEach((btn) => btn.addEventListener('click', () => { syncCharacterPicker(); syncModeHelp(); }));
 // Initialise defaults
 for (const [g, v] of Object.entries(DEFAULTS)) {
   menuEl.querySelector(`[data-group="${g}"] [data-value="${v}"]`)?.classList.add('on');
 }
 syncCharacterPicker();
+syncModeHelp();
 // Character preview labels
 menuEl.querySelectorAll('[data-group="character"] .opt').forEach((b) => {
   b.textContent = CHARACTERS[b.dataset.value].label;
@@ -345,7 +357,12 @@ async function startGame({ quality, mode, character }) {
   function hud() {
     const lockHint = document.pointerLockElement === renderer.domElement ? ' · mouse locked (Esc to unlock)' : ' · click game to lock mouse';
     if (swimming) {
-      statusEl.textContent = `deep sea expedition · depth ${Math.abs(swimDepth).toFixed(1)}m · space / up to surface · ctrl / dive to descend · dash ${dashCooldown > 0 ? dashCooldown.toFixed(1) + 's' : 'ready'}`;
+      const swimX = hero.root.position.x, swimZ = hero.root.position.z;
+      const swimZone = Math.hypot(swimX - 320, swimZ - 320) < 25 ? 'shipwreck cove'
+        : Math.hypot(swimX - 355, swimZ - 345) < 24 ? 'sunken ruins'
+        : Math.hypot(swimX - 385, swimZ - 285) < 28 ? 'coral arch'
+        : Math.hypot(swimX - 270, swimZ - 365) < 32 ? 'kelp garden' : 'open reef';
+      statusEl.textContent = `hachiware's deep sea · ${swimZone} · depth ${Math.abs(swimDepth).toFixed(1)}m · wasd / arrows to swim · space up · ctrl dive · shift dash`;
     } else if (mode === 'stars' || mode === 'shells' || mode === 'caves') {
       const secs = finished ? finishedAt : (performance.now() - startedAt) / 1000;
       const objectiveName = mode === 'stars' ? 'starlights' : mode === 'shells' ? 'sea shells' : 'cave crystals';
@@ -402,8 +419,8 @@ async function startGame({ quality, mode, character }) {
     const nx = p.x + planarVelocity.x * dt;
     const nz = p.z + planarVelocity.z * dt;
     if (swimming) {
-      p.x = THREE.MathUtils.clamp(nx, 218, 422);
-      p.z = THREE.MathUtils.clamp(nz, 218, 422);
+      p.x = THREE.MathUtils.clamp(nx, 205, 435);
+      p.z = THREE.MathUtils.clamp(nz, 205, 435);
     } else {
       // Resolve each axis independently so the player can slide along shorelines and props.
       if (world.heightAt(nx, p.z) > -0.35) p.x = nx;
@@ -423,7 +440,7 @@ async function startGame({ quality, mode, character }) {
     if (swimming) {
       const depthInput = (keys.has('ControlLeft') || keys.has('ControlRight') || [...depthPointers].some((v) => v.endsWith(':down')) ? -1 : 0)
         + (keys.has('Space') || [...depthPointers].some((v) => v.endsWith(':up')) ? 1 : 0);
-      swimDepth = THREE.MathUtils.clamp(swimDepth + depthInput * 5.2 * dt, -14.1, -4.4);
+      swimDepth = THREE.MathUtils.clamp(swimDepth + depthInput * 5.2 * dt, -14.8, -4.4);
       p.y = swimDepth + Math.sin(t * 2.4) * 0.09;
       grounded = true;
       hero.root.rotation.x = moving ? Math.sin(t * 5) * 0.08 : 0;
